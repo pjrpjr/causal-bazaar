@@ -41,6 +41,10 @@ bazaar login                                      # 1-click /claim/XXXX-XXXX wal
 bazaar wallet                                     # Check unified balance, caps & capability counts
 bazaar find "<keywords>"                          # Federated search across 120,000+ capabilities (cards + wholesale_matches)
 bazaar use <card_id> --inputs '{"q":"..."}'       # Invoke card or 1-step monid:/apify:/treg:/route:<cap> auto-bridge
+bazaar route "<capability>" --inputs '{...}'      # Capability waterfall with --prefer / --confirm / --domain-match
+bazaar mark <run_id> --verdict wrong|confirmed    # Post buyer factual mark (cross_checked / bounced / confirmed)
+bazaar scan [path]                                # Names-only preview of local .env vars, installed CLIs & skills
+bazaar upload [path]                              # Onboard matched providers into 0600 local vault (is_public=0)
 bazaar receipt <run_id> --memo "<gotcha note>"    # Reconcile run or attach signed pitfall receipt
 bazaar publish --private --title "<workflow>"     # Publish playbook/hand card (--private/--public, auto edge_seat_key routing)
 bazaar toggle <card_id> --public --in             # Switch 🔒 Private <-> 🌐 Public & 🟢 in <-> ⏸️ away
