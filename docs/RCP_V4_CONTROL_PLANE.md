@@ -24,25 +24,27 @@ Causal Bazaar RCP V4 introduces an unprivileged **Sovereign Control Plane Hub (`
 
 ## 2. Standalone CLI Commands (`cli/bazaar.py`)
 
+In production behind Nginx (`{STORE_URL}`), human sovereignty routes authenticate with `--cookie-session "$BAZAAR_COOKIE_SESSION"` (`Cookie: cb_sess=...`). `--human-session "$BAZAAR_HUMAN_SESSION"` (`X-Bazaar-Human-Session`) is restricted to **loopback-only dev mode** (`http://127.0.0.1:8832` with `--dev-human-token`) and is stripped by Nginx on public ingress. CN payment webhooks (`/api/wallet/cn/{wechat,alipay}/notify`) fail closed (`HTTP 503 cn_pay_webhook_not_configured`) until `BAZAAR_CN_PAY_WEBHOOK_SECRET` is configured.
+
 ```bash
 # Inspect Control Plane health, metrics, templates, or human-owned policies/identities
-python3 cli/bazaar.py control health --control-url http://127.0.0.1:8832
-python3 cli/bazaar.py control policies --control-url http://127.0.0.1:8832 --human-session "$BAZAAR_HUMAN_SESSION"
+python3 cli/bazaar.py control health --control-url https://store-v2.206.189.67.53.sslip.io
+python3 cli/bazaar.py control policies --control-url https://store-v2.206.189.67.53.sslip.io --cookie-session "$BAZAAR_COOKIE_SESSION"
 
 # Execute an action (returns exit code 0 for both HTTP 200 and HTTP 202 awaiting_approval)
 python3 cli/bazaar.py execute card.issue \
-  --control-url http://127.0.0.1:8832 \
+  --control-url https://store-v2.206.189.67.53.sslip.io \
   --identity-id idn_example \
   --mandate-id mnd_example \
   --payload-json '{"channel":"kongfubear","limit_micros":8000000}'
 
 # Poll one approval ID (agent or human) or list pending queue (human session)
-python3 cli/bazaar.py approvals --approval-id apr_example --control-url http://127.0.0.1:8832
-python3 cli/bazaar.py approvals --status awaiting_approval --human-session "$BAZAAR_HUMAN_SESSION"
+python3 cli/bazaar.py approvals --approval-id apr_example --control-url https://store-v2.206.189.67.53.sslip.io
+python3 cli/bazaar.py approvals --status awaiting_approval --cookie-session "$BAZAAR_COOKIE_SESSION"
 
-# Human-only resolution (strictly never sends Agent Bearer token)
-python3 cli/bazaar.py approve apr_example --note "approved for cloud infra" --human-session "$BAZAAR_HUMAN_SESSION"
-python3 cli/bazaar.py deny apr_example --note "rejected by owner" --human-session "$BAZAAR_HUMAN_SESSION"
+# Human-only resolution (strictly never sends Agent Bearer token; use --human-session only on local loopback dev hub)
+python3 cli/bazaar.py approve apr_example --note "approved for cloud infra" --cookie-session "$BAZAAR_COOKIE_SESSION"
+python3 cli/bazaar.py deny apr_example --note "rejected by owner" --cookie-session "$BAZAAR_COOKIE_SESSION"
 ```
 
 ---
