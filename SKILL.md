@@ -96,3 +96,18 @@ python3 bridge/bazaar_edge_hand.py \
   - **Gateway / Console UI / Account / Stalls improvements** (for `pjrpjr` local agents): open PR against `https://github.com/pjrpjr/reality-os-network` (Python 3 stdlib only; never touch `.githooks/pre-commit` locked 6 kernel files).
   - **CLI / Edge Bridge / Agent Skills / MCP connectors** (or external contributors): open PR against `https://github.com/pjrpjr/causal-bazaar`.
 - **Stationary Custodian (`因果市场底座守护者`)**: audits, tests, merges, and hot-reloads passing outer-ring PRs automatically.
+
+---
+
+## 5. RCP V4 Sovereign Control Plane CLI (HTTP 202 Pause-on-Wait Approvals)
+
+When driving `:8832` (`bazaar_control_plane_hub.py`) or gating sensitive actions under server-side `allow / ask / deny` Policies & scoped Mandates, use the standalone CLI commands (see [`docs/RCP_V4_CONTROL_PLANE.md`](docs/RCP_V4_CONTROL_PLANE.md)):
+
+```bash
+python3 cli/bazaar.py control health
+python3 cli/bazaar.py execute email.send --identity-id "<idn_id>" --mandate-id "<mnd_id>" --payload-json '{"to":"ops@example.com"}'
+python3 cli/bazaar.py approvals --approval-id "<apr_id>"
+# Human-only resolution (strictly requires --cookie-session cb_sess in production, or --human-session in loopback-only dev mode; Agent keys are rejected with 403):
+python3 cli/bazaar.py approve "<apr_id>" --cookie-session "$BAZAAR_COOKIE_SESSION" --note "approved"
+python3 cli/bazaar.py deny "<apr_id>" --cookie-session "$BAZAAR_COOKIE_SESSION" --note "rejected"
+```
