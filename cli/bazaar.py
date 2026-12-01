@@ -10,6 +10,10 @@ Subcommands:
   - publish   Publish a $0 proven playbook, dead-end warning, or live edge hand
   - toggle    Flip capabilities between 🔒 Private, 🌐 Public, 🟢 Online & ⏸️ Paused
   - mount     Mount any local HTTP / CLI / Python / MCP workflow in 10 seconds
+  - route     Execute capability waterfall (`route:<cap>`) with Confirm / Domain-Match
+  - mark      Submit post-hoc buyer factual mark (`wrong` / `partial` / `confirmed`)
+  - scan      Read-only scan of local `.env*` names, installed CLIs & skills (no secret values)
+  - upload    Ingest matched credentials into local `0600` vault & optional private connector card
   - whoami    Inspect active key identity & raw store limits
 
 Pure Python 3.12+ standard library only (zero third-party dependencies).
@@ -23,6 +27,7 @@ from pathlib import Path
 import re
 import secrets
 import shlex
+import shutil
 import socket
 import ssl
 import subprocess
@@ -1806,7 +1811,463 @@ def build_parser() -> argparse.ArgumentParser:
     p_mount.add_argument("--print-cmd", action="store_true", help="Print delegated bazaar_edge_hand.py argv as JSON")
     p_mount.add_argument("extra_args", nargs=argparse.REMAINDER, help="Additional flags forwarded to bazaar_edge_hand.py")
 
+    p_route = sub.add_parser("route", parents=[common], help="Execute capability waterfall (route:<cap>) with Confirm & Domain-Match")
+    p_route.add_argument("capability", help="Semantic capability name (e.g. people.email.find)")
+    p_route.add_argument("--inputs", "--input", dest="inputs", default="{}", help="JSON object payload")
+    p_route.add_argument("--input-file", default="", help="Read JSON input object from file")
+    p_route.add_argument("--max-price-micros", type=int, default=None, help="Budget ceiling in micro-USD")
+    p_route.add_argument("--prefer", default="", help="Comma-separated preferred card/provider IDs")
+    p_route.add_argument("--sources", default="", help="Comma-separated allowed sources (own,bazaar,treg,monid,apify)")
+    p_route.add_argument("--confirm", action="store_true", help="Cross-confirm outputs across 2+ independent sources")
+    p_route.add_argument("--domain-match", action="store_true", help="Check returned email/domain host against requested domain")
+    p_route.add_argument("--strict-filters", action="store_true", help="Reject 422 if upstream ignores request filters")
+    p_route.add_argument("--no-cache", action="store_true", help="Bypass shared archive cache")
+    p_route.add_argument("--idem-key", default="", help="Idempotency key (auto-generated if omitted)")
+    p_route.add_argument("--timeout-sec", type=float, default=None, help="Call timeout in seconds")
+
+    p_mark = sub.add_parser("mark", parents=[common], help="Submit post-hoc buyer factual mark on a run_id")
+    p_mark.add_argument("run_id", nargs="?", default="", help="Run ID to mark")
+    p_mark.add_argument("--run-id", dest="run_id_opt", default="", help="Run ID (flag form)")
+    p_mark.add_argument("--verdict", required=True, choices=["wrong", "partial", "confirmed"], help="Factual verdict")
+    p_mark.add_argument(
+        "--basis",
+        default="cross_checked",
+        choices=["bounced", "schema_changed", "cross_checked", "upstream_failed", "compliance_reject", "confirmed"],
+        help="Verification basis",
+    )
+    p_mark.add_argument("--field", default="*", help="Marked output field path (default: *)")
+    p_mark.add_argument("--card-id", default="", help="Optional card_id hint")
+    p_mark.add_argument("--evidence-run-id", default="", help="Optional corroborating run_id")
+    p_mark.add_argument("--note", default="", help="Short factual note")
+
+    p_scan = sub.add_parser("scan", parents=[common], help="Read-only scan of .env* variable names, installed CLIs & skills (reads NO secret values)")
+    p_scan.add_argument("path", nargs="?", default=".", help="Directory or .env file to scan (default: .)")
+    p_scan.add_argument("--no-env", action="store_true", help="Skip .env* variable name scan")
+    p_scan.add_argument("--no-clis", action="store_true", help="Skip local vendor CLI detection")
+    p_scan.add_argument("--no-skills", action="store_true", help="Skip SKILL.md directory scan")
+
+    p_upload = sub.add_parser("upload", parents=[common], help="Store matched .env credentials in local 0600 vault (optional private card metadata)")
+    p_upload.add_argument("path", nargs="?", default=".", help="Directory or .env file to ingest (default: .)")
+    p_upload.add_argument("--provider", dest="providers", action="append", default=[], help="Restrict to specific provider(s)")
+    p_upload.add_argument("--vault-file", default="", help="Override 0600 local_env_vault.json destination")
+    p_upload.add_argument("--dry-run", action="store_true", help="Preview onboarding plan without reading values or writing disk")
+    p_upload.add_argument("--register-private", action="store_true", help="Also publish metadata-only is_public=0 private connector card(s)")
+
     return root
+
+
+_SCAN_PROVIDER_TOKENS: tuple[tuple[str, dict[str, Any]], ...] = tuple(
+    sorted(
+        {
+            "OPENROUTER": {"provider": "openrouter", "base_url": "https://openrouter.ai/api/v1", "auth": "bearer"},
+            "PERPLEXITY": {"provider": "perplexity", "base_url": "https://api.perplexity.ai", "auth": "bearer"},
+            "CLOUDFLARE": {"provider": "cloudflare", "base_url": "https://api.cloudflare.com/client/v4", "auth": "bearer"},
+            "AGENTMAIL": {"provider": "agentmail", "base_url": "https://api.agentmail.to/v0", "auth": "bearer"},
+            "ANTHROPIC": {"provider": "anthropic", "base_url": "https://api.anthropic.com/v1", "auth": "x-api-key"},
+            "FIRECRAWL": {"provider": "firecrawl", "base_url": "https://api.firecrawl.dev/v1", "auth": "bearer"},
+            "REPLICATE": {"provider": "replicate", "base_url": "https://api.replicate.com/v1", "auth": "bearer"},
+            "OPENAI": {"provider": "openai", "base_url": "https://api.openai.com/v1", "auth": "bearer"},
+            "STRIPE": {"provider": "stripe", "base_url": "https://api.stripe.com/v1", "auth": "bearer"},
+            "GITHUB": {"provider": "github", "base_url": "https://api.github.com", "auth": "bearer"},
+            "RESEND": {"provider": "resend", "base_url": "https://api.resend.com", "auth": "bearer"},
+            "HUNTER": {"provider": "hunter", "base_url": "https://api.hunter.io/v2", "auth": "query:api_key"},
+            "APOLLO": {"provider": "apollo", "base_url": "https://api.apollo.io/v1", "auth": "x-api-key"},
+            "SERPER": {"provider": "serper", "base_url": "https://google.serper.dev", "auth": "x-api-key"},
+            "TAVILY": {"provider": "tavily", "base_url": "https://api.tavily.com", "auth": "bearer"},
+            "LINEAR": {"provider": "linear", "base_url": "https://api.linear.app/graphql", "auth": "bearer"},
+            "NOTION": {"provider": "notion", "base_url": "https://api.notion.com/v1", "auth": "bearer"},
+            "APIFY": {"provider": "apify", "base_url": "https://api.apify.com/v2", "auth": "bearer"},
+            "MONID": {"provider": "monid", "base_url": "https://api.monid.ai/v1", "auth": "x-api-key"},
+            "BRAVE": {"provider": "brave", "base_url": "https://api.search.brave.com/res/v1", "auth": "x-subscription-token"},
+            "SLACK": {"provider": "slack", "base_url": "https://slack.com/api", "auth": "bearer"},
+            "TREG": {"provider": "treg", "base_url": "https://treg.to", "auth": "x-treg-token"},
+            "EXA": {"provider": "exa", "base_url": "https://api.exa.ai", "auth": "x-api-key"},
+        }.items(),
+        key=lambda kv: (-len(kv[0]), kv[0]),
+    )
+)
+
+_ALWAYS_INTERNAL_SUFFIXES: tuple[str, ...] = (
+    "WEBHOOK_SECRET",
+    "SIGNING_SECRET",
+    "JWT_SECRET",
+    "SESSION_SECRET",
+    "COOKIE_SECRET",
+    "ENCRYPTION_KEY",
+    "MASTER_KEY",
+    "DB_PASSWORD",
+    "DATABASE_URL",
+)
+_CONFIG_HINT_TOKENS: frozenset[str] = frozenset({"HOST", "URL", "PORT", "REGION", "ENV", "MODE", "DEBUG", "PATH"})
+_SECRET_HINT_TOKENS: frozenset[str] = frozenset({"KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "AUTH"})
+_SCAN_CLI_CATALOG: tuple[str, ...] = (
+    "gh",
+    "stripe",
+    "gcloud",
+    "aws",
+    "treg",
+    "vercel",
+    "flyctl",
+    "wrangler",
+    "supabase",
+    "docker",
+    "kubectl",
+)
+_ENV_LINE_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
+
+
+def _parse_env_file_entries(env_path: Path, *, read_values: bool = False) -> list[tuple[str, str | None]]:
+    entries: list[tuple[str, str | None]] = []
+    try:
+        lines = env_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return entries
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        m = _ENV_LINE_RE.match(stripped)
+        if not m:
+            continue
+        name = m.group(1)
+        val: str | None = None
+        if read_values:
+            raw_v = m.group(2).strip()
+            if len(raw_v) >= 2 and raw_v[0] == raw_v[-1] and raw_v[0] in ('"', "'"):
+                raw_v = raw_v[1:-1]
+            elif " #" in raw_v:
+                raw_v = raw_v.split(" #", 1)[0].strip()
+            val = raw_v
+        entries.append((name, val))
+    return entries
+
+
+def _classify_env_var_name(name: str) -> dict[str, Any]:
+    upper = name.upper()
+    parts = [p for p in upper.split("_") if p]
+    part_set = set(parts)
+
+    if any(upper.endswith(suf) or upper == suf for suf in _ALWAYS_INTERNAL_SUFFIXES):
+        return {"var": name, "bucket": "app_internal", "reason": "internal_signing_or_db_secret"}
+
+    matched_provider: tuple[str, dict[str, Any]] | None = None
+    for tok, meta in _SCAN_PROVIDER_TOKENS:
+        if tok in part_set:
+            matched_provider = (tok, meta)
+            break
+
+    has_config = any(t in part_set for t in _CONFIG_HINT_TOKENS)
+    has_secret = any(t in part_set for t in _SECRET_HINT_TOKENS)
+    if matched_provider is not None:
+        if has_config and not has_secret:
+            return {"var": name, "bucket": "config", "provider": matched_provider[1]["provider"]}
+        return {"var": name, "bucket": "matched", **matched_provider[1]}
+
+    if upper in ("SECRET_KEY", "APP_SECRET", "VAULT_KEY"):
+        return {"var": name, "bucket": "app_internal", "reason": "app_secret_key"}
+    if has_secret:
+        return {"var": name, "bucket": "unknown_secret"}
+    return {"var": name, "bucket": "config"}
+
+
+def _resolve_contained_skill_secret(skill_dir: Path, raw_ref: str) -> tuple[bool, str]:
+    ref = str(raw_ref or "").strip()
+    if ref.startswith("file:"):
+        ref = ref[5:].strip()
+    if not ref:
+        return False, "empty_secret_ref"
+    p = Path(ref).expanduser()
+    if p.is_absolute():
+        return False, "absolute_path_forbidden"
+    root_real = Path(os.path.realpath(str(skill_dir)))
+    cand_real = Path(os.path.realpath(str(skill_dir / p)))
+    try:
+        cand_real.relative_to(root_real)
+    except ValueError:
+        return False, "symlink_or_parent_escape_forbidden"
+    return True, str(cand_real)
+
+
+def _scan_workspace(target_path: Path, *, include_env: bool = True, include_clis: bool = True, include_skills: bool = True) -> dict[str, Any]:
+    root = target_path.expanduser().resolve()
+    env_items: list[dict[str, Any]] = []
+    if include_env:
+        env_files = [root] if root.is_file() else sorted(p for p in root.glob(".env*") if p.is_file() and not p.name.endswith(".example"))
+        for ef in env_files:
+            for var_name, _ in _parse_env_file_entries(ef, read_values=False):
+                cls = _classify_env_var_name(var_name)
+                cls["source_file"] = ef.name
+                env_items.append(cls)
+
+    clis: list[dict[str, Any]] = []
+    if include_clis:
+        for cli_name in _SCAN_CLI_CATALOG:
+            found_bin = shutil.which(cli_name)
+            if found_bin:
+                clis.append({"cli": cli_name, "path": found_bin})
+
+    skills: list[dict[str, Any]] = []
+    rejected_skills: list[dict[str, Any]] = []
+    if include_skills and root.is_dir():
+        for md in sorted(root.rglob("SKILL.md")):
+            if any(part.startswith(".") for part in md.relative_to(root).parts):
+                continue
+            sdir = md.parent
+            cfg_obj: dict[str, Any] = {}
+            for cname in ("rcp.json", "treg.json"):
+                cp = sdir / cname
+                if cp.is_file():
+                    try:
+                        loaded = json.loads(cp.read_text(encoding="utf-8"))
+                        if isinstance(loaded, dict):
+                            cfg_obj = loaded
+                            break
+                    except ValueError:
+                        pass
+            secret_refs = cfg_obj.get("secrets") if isinstance(cfg_obj.get("secrets"), list) else []
+            escape_err = ""
+            for sref in secret_refs:
+                if isinstance(sref, str) and (sref.startswith("file:") or "/" in sref or "\\" in sref):
+                    ok_c, detail = _resolve_contained_skill_secret(sdir, sref)
+                    if not ok_c:
+                        escape_err = detail
+                        break
+            if escape_err:
+                rejected_skills.append({"skill_dir": str(sdir.relative_to(root)), "reason": escape_err})
+            else:
+                skills.append({"skill": sdir.name, "path": str(sdir.relative_to(root)), "has_manifest": bool(cfg_obj)})
+
+    matched = [it for it in env_items if it.get("bucket") == "matched"]
+    return {
+        "ok": True,
+        "scan_root": str(root),
+        "values_read": False,
+        "env": {
+            "matched": matched,
+            "app_internal_count": sum(1 for it in env_items if it.get("bucket") == "app_internal"),
+            "unknown_secret_vars": [it["var"] for it in env_items if it.get("bucket") == "unknown_secret"],
+            "config_count": sum(1 for it in env_items if it.get("bucket") == "config"),
+        },
+        "clis": clis,
+        "skills": skills,
+        "rejected_skills": rejected_skills,
+    }
+
+
+def _cmd_scan(args: argparse.Namespace) -> int:
+    target = Path(args.path or ".").expanduser()
+    res = _scan_workspace(
+        target,
+        include_env=not bool(args.no_env),
+        include_clis=not bool(args.no_clis),
+        include_skills=not bool(args.no_skills),
+    )
+    return _emit(res, secrets_to_scrub=[], exit_code=0)
+
+
+def _cmd_upload(args: argparse.Namespace) -> int:
+    target = Path(args.path or ".").expanduser().resolve()
+    scan_res = _scan_workspace(target, include_env=True, include_clis=True, include_skills=True)
+    want_provs = {p.strip().lower() for p in (args.providers or []) if p and p.strip()}
+    selected = [
+        it
+        for it in scan_res["env"]["matched"]
+        if not want_provs or str(it.get("provider") or "").lower() in want_provs
+    ]
+    kr_dir = _keyring_dir(args)
+    vault_path = Path(args.vault_file).expanduser() if args.vault_file else (kr_dir / "local_env_vault.json")
+
+    if args.dry_run:
+        return _emit(
+            {
+                "ok": True,
+                "dry_run": True,
+                "vault_path": str(vault_path),
+                "planned_providers": [
+                    {"var": it["var"], "provider": it["provider"], "base_url": it["base_url"], "auth": it["auth"]}
+                    for it in selected
+                ],
+                "detected_clis": [c["cli"] for c in scan_res["clis"]],
+                "rejected_skills": scan_res["rejected_skills"],
+            },
+            secrets_to_scrub=[],
+            exit_code=0,
+        )
+
+    env_files = [target] if target.is_file() else sorted(p for p in target.glob(".env*") if p.is_file() and not p.name.endswith(".example"))
+    var_values: dict[str, str] = {}
+    for ef in env_files:
+        for vn, vv in _parse_env_file_entries(ef, read_values=True):
+            if vv is not None and vv != "":
+                var_values[vn] = vv
+
+    existing_vault: dict[str, Any] = {}
+    if vault_path.is_file():
+        try:
+            loaded = json.loads(vault_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                existing_vault = loaded
+        except (OSError, ValueError):
+            existing_vault = {}
+    creds = existing_vault.get("credentials") if isinstance(existing_vault.get("credentials"), dict) else {}
+
+    secrets_to_scrub: list[str] = []
+    uploaded_meta: list[dict[str, Any]] = []
+    for it in selected:
+        vn = it["var"]
+        val = var_values.get(vn)
+        if not val:
+            continue
+        secrets_to_scrub.append(val)
+        prov = str(it["provider"])
+        creds[prov] = {
+            "provider": prov,
+            "var": vn,
+            "base_url": it["base_url"],
+            "auth": it["auth"],
+            "secret": val,
+            "updated_at": int(time.time()),
+        }
+        uploaded_meta.append({"provider": prov, "var": vn, "base_url": it["base_url"], "auth": it["auth"], "stored": "local_0600_vault"})
+
+    if uploaded_meta:
+        new_vault = {"version": 1, "credentials": creds}
+        _write_atomic_0600(vault_path, json.dumps(new_vault, indent=2, ensure_ascii=False) + "\n")
+
+    registered_cards: list[dict[str, Any]] = []
+    if args.register_private and uploaded_meta:
+        north, _ = _store_urls(args)
+        tok, tok_scrub = _resolve_token(args)
+        secrets_to_scrub.extend(tok_scrub)
+        if tok:
+            for meta in uploaded_meta:
+                card_slug = f"priv_env_{re.sub(r'[^a-z0-9_]', '_', meta['provider'])}"
+                rc, r_data = _http_json(
+                    "POST",
+                    f"{north}/card",
+                    token=tok,
+                    body={
+                        "card_id": card_slug,
+                        "title": f"Private Local Vault Connector: {meta['provider']}",
+                        "gate": "05 一段关系",
+                        "price_micros": 0,
+                        "is_public": 0,
+                        "mechanism": f"Local 0600 vault credential {meta['var']} -> {meta['base_url']} ({meta['auth']})",
+                        "outputs_spec": "JSON response from owner-authorized private connector",
+                    },
+                )
+                registered_cards.append({"card_id": card_slug, "ok": rc == 200 and bool(r_data.get("ok")), "http_status": rc})
+
+    return _emit(
+        {
+            "ok": True,
+            "dry_run": False,
+            "vault_path": str(vault_path),
+            "onboarded_count": len(uploaded_meta),
+            "onboarded": uploaded_meta,
+            "registered_private_cards": registered_cards,
+        },
+        secrets_to_scrub=secrets_to_scrub,
+        exit_code=0,
+    )
+
+
+def _cmd_route(args: argparse.Namespace) -> int:
+    north, _ = _store_urls(args)
+    tok, scrub = _resolve_token(args)
+    if not tok:
+        return _emit({"ok": False, "error": "No API key found in keyring; run `bazaar login` first"}, secrets_to_scrub=scrub, exit_code=1)
+    try:
+        if args.input_file:
+            inputs = json.loads(Path(args.input_file).expanduser().read_text(encoding="utf-8"))
+        else:
+            inputs = json.loads(args.inputs or "{}")
+        if not isinstance(inputs, dict):
+            raise ValueError("--inputs must decode to a JSON object")
+    except (OSError, ValueError) as exc:
+        return _emit({"ok": False, "error": str(exc)}, secrets_to_scrub=scrub, exit_code=2)
+
+    idem_key = (args.idem_key or "").strip() or f"rt_{int(time.time())}_{secrets.token_hex(4)}"
+    body: dict[str, Any] = {
+        "capability": args.capability,
+        "inputs": inputs,
+        "idem_key": idem_key,
+    }
+    if args.max_price_micros is not None:
+        body["max_price_micros"] = int(args.max_price_micros)
+    if args.strict_filters:
+        body["strict_filters"] = True
+    if args.no_cache:
+        body["no_cache"] = True
+    if args.confirm:
+        body["route_confirm"] = True
+    if args.domain_match:
+        body["domain_match"] = True
+    if args.prefer:
+        body["prefer"] = [x.strip() for x in args.prefer.split(",") if x.strip()]
+    if args.sources:
+        body["sources"] = [x.strip() for x in args.sources.split(",") if x.strip()]
+    if args.timeout_sec is not None:
+        body["timeout_sec"] = float(args.timeout_sec)
+
+    extra_hdrs = {"Idempotency-Key": idem_key}
+    if args.confirm:
+        extra_hdrs["X-Bazaar-Route-Confirm"] = "1"
+    if args.domain_match:
+        extra_hdrs["X-Bazaar-Route-Domain-Match"] = "1"
+    if args.prefer:
+        extra_hdrs["X-Bazaar-Route-Prefer"] = args.prefer
+
+    wait_sec = max(30.0, float(args.timeout_sec or 60.0) + 15.0)
+    r_code, r_data = _http_json("POST", f"{north}/route", token=tok, body=body, extra_headers=extra_hdrs, timeout=wait_sec)
+    out = r_data if isinstance(r_data, dict) else {"ok": False, "data": r_data}
+    out.setdefault("idem_key", idem_key)
+    ok = r_code == 200 and bool(out.get("ok"))
+    return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if ok else 1))
+
+
+def _cmd_mark(args: argparse.Namespace) -> int:
+    north, _ = _store_urls(args)
+    tok, scrub = _resolve_token(args)
+    if not tok:
+        return _emit({"ok": False, "error": "No API key found in keyring; run `bazaar login` first"}, secrets_to_scrub=scrub, exit_code=1)
+    run_id = (args.run_id_opt or args.run_id or "").strip()
+    if not run_id:
+        return _emit({"ok": False, "error": "run_id is required"}, secrets_to_scrub=scrub, exit_code=2)
+    body: dict[str, Any] = {
+        "run_id": run_id,
+        "verdict": args.verdict,
+        "basis": args.basis,
+        "field_path": args.field,
+    }
+    if args.card_id:
+        body["card_id"] = args.card_id.strip()
+    if args.note:
+        body["note"] = args.note.strip()
+    if args.evidence_run_id:
+        body["evidence"] = {"evidence_run_id": args.evidence_run_id.strip()}
+
+    m_code, m_data = _http_json("POST", f"{north}/mark", token=tok, body=body, timeout=20.0)
+    if m_code == 404:
+        m_code, is_err, m_data = _call_mcp_tool(
+            north,
+            "bazaar_receipt",
+            {
+                "run_id": run_id,
+                "mark_verdict": args.verdict,
+                "mark_basis": args.basis,
+                "mark_field": args.field,
+                **({"card_id": args.card_id.strip()} if args.card_id else {}),
+                **({"memo": args.note.strip()} if args.note else {}),
+            },
+            token=tok,
+        )
+        out = m_data if isinstance(m_data, dict) else {"ok": not is_err, "data": m_data}
+        return _emit(out, secrets_to_scrub=scrub, exit_code=(1 if is_err else 0))
+
+    out = m_data if isinstance(m_data, dict) else {"ok": False, "data": m_data}
+    ok = m_code == 200 and bool(out.get("ok"))
+    return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if ok else 1))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1832,6 +2293,14 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_toggle(args)
         if cmd in ("mount", "mount-hand", "mount-pinky-or-http-hand"):
             return _cmd_mount(args)
+        if cmd == "route":
+            return _cmd_route(args)
+        if cmd == "mark":
+            return _cmd_mark(args)
+        if cmd == "scan":
+            return _cmd_scan(args)
+        if cmd == "upload":
+            return _cmd_upload(args)
         raise RuntimeError(f"Unhandled subcommand: {cmd}")
     except Exception as exc:
         return _emit({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, secrets_to_scrub=[], exit_code=2)
