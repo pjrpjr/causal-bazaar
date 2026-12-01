@@ -10,6 +10,11 @@ Subcommands:
   - publish   Publish a $0 proven playbook, dead-end warning, or live edge hand
   - toggle    Flip capabilities between 🔒 Private, 🌐 Public, 🟢 Online & ⏸️ Paused
   - mount     Mount any local HTTP / CLI / Python / MCP workflow in 10 seconds
+  - execute   Invoke an action through the RCP V4 Sovereign Control Plane (:8832)
+  - approvals Inspect pending/resolved HTTP 202 approval records
+  - approve   Human-session approval resolution (resumes paused PPIO sandbox)
+  - deny      Human-session rejection of a pending HTTP 202 approval
+  - control   Inspect Control Plane health, metrics, templates, identities, policies, mandates, or audit
   - whoami    Inspect active key identity & raw store limits
 
 Pure Python 3.12+ standard library only (zero third-party dependencies).
@@ -1658,6 +1663,151 @@ def _cmd_mount(args: argparse.Namespace) -> int:
     return int(proc.returncode)
 
 
+def _control_plane_url(args: argparse.Namespace) -> str:
+    explicit = str(getattr(args, "control_url", "") or "").strip()
+    env_url = os.environ.get("BAZAAR_CONTROL_PLANE_URL", "").strip()
+    return (explicit or env_url or _store_urls(args)[0]).rstrip("/")
+
+
+def _human_headers(args: argparse.Namespace) -> tuple[dict[str, str], list[str]]:
+    hdrs: dict[str, str] = {}
+    scrub: list[str] = []
+    human_sess = str(getattr(args, "human_session", "") or os.environ.get("BAZAAR_HUMAN_SESSION", "") or "").strip()
+    cookie_sess = str(getattr(args, "cookie_session", "") or os.environ.get("BAZAAR_COOKIE_SESSION", "") or "").strip()
+    if human_sess:
+        hdrs["X-Bazaar-Human-Session"] = human_sess
+        scrub.append(human_sess)
+    if cookie_sess:
+        hdrs["Cookie"] = f"cb_sess={cookie_sess}"
+        scrub.append(cookie_sess)
+    return hdrs, scrub
+
+
+def _cmd_execute(args: argparse.Namespace) -> int:
+    ctrl_url = _control_plane_url(args)
+    tok, scrub_tok = _resolve_token(args)
+    human_hdrs, scrub_h = _human_headers(args)
+    scrub = scrub_tok + scrub_h
+
+    raw_payload = str(getattr(args, "payload_json", "{}") or "{}").strip()
+    try:
+        payload_obj = json.loads(raw_payload) if raw_payload else {}
+    except ValueError as exc:
+        return _emit({"ok": False, "error": f"invalid --payload-json: {exc}"}, secrets_to_scrub=scrub, exit_code=2)
+    if not isinstance(payload_obj, dict):
+        return _emit({"ok": False, "error": "--payload-json must decode to a JSON object"}, secrets_to_scrub=scrub, exit_code=2)
+
+    req_body: dict[str, Any] = {"action": args.action, "payload": payload_obj}
+    if getattr(args, "identity_id", ""):
+        req_body["identity_id"] = args.identity_id
+    if getattr(args, "mandate_id", ""):
+        req_body["mandate_id"] = args.mandate_id
+    if getattr(args, "estimated_cost_micros", None) is not None:
+        req_body["estimated_cost_micros"] = int(args.estimated_cost_micros)
+
+    code, data = _http_json(
+        "POST",
+        f"{ctrl_url}/api/v1/execute",
+        token=tok,
+        body=req_body,
+        extra_headers=human_hdrs or None,
+    )
+    ok = code in (200, 202)
+    out = dict(data) if isinstance(data, dict) else {"raw": data}
+    out.setdefault("ok", ok)
+    out["http_status"] = code
+    return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if ok else 1))
+
+
+def _cmd_approvals(args: argparse.Namespace) -> int:
+    ctrl_url = _control_plane_url(args)
+    human_hdrs, scrub_h = _human_headers(args)
+    tok, scrub_tok = ("", [])
+    if getattr(args, "approval_id", ""):
+        if not human_hdrs:
+            tok, scrub_tok = _resolve_token(args)
+        url = f"{ctrl_url}/api/v1/approvals/{urllib.parse.quote(args.approval_id, safe='')}"
+    else:
+        st = str(getattr(args, "status", "") or "").strip()
+        qs = f"?status={urllib.parse.quote(st)}" if st else ""
+        url = f"{ctrl_url}/api/v1/approvals{qs}"
+
+    code, data = _http_json("GET", url, token=tok, extra_headers=human_hdrs or None)
+    ok = code == 200
+    out = dict(data) if isinstance(data, dict) else {"raw": data}
+    out.setdefault("ok", ok)
+    out["http_status"] = code
+    if code in (401, 403):
+        out.setdefault(
+            "hint",
+            "Listing all approvals requires --human-session / BAZAAR_HUMAN_SESSION or --cookie-session; agents may pass --approval-id to poll a specific request.",
+        )
+    return _emit(out, secrets_to_scrub=scrub_h + scrub_tok, exit_code=(0 if ok else 1))
+
+
+def _cmd_resolve_approval(args: argparse.Namespace, *, decision: str) -> int:
+    ctrl_url = _control_plane_url(args)
+    human_hdrs, scrub_h = _human_headers(args)
+    if not human_hdrs:
+        return _emit(
+            {
+                "ok": False,
+                "error": "human_session_required",
+                "message": "Agent API keys cannot approve or deny requests. Pass --human-session / BAZAAR_HUMAN_SESSION or --cookie-session / BAZAAR_COOKIE_SESSION.",
+            },
+            secrets_to_scrub=scrub_h,
+            exit_code=1,
+        )
+    req_body: dict[str, Any] = {"note": str(getattr(args, "note", "") or "")}
+    if decision == "approve" and getattr(args, "always_allow_under_micros", None) is not None:
+        req_body["always_allow_under_micros"] = int(args.always_allow_under_micros)
+
+    apr_id = urllib.parse.quote(args.approval_id, safe="")
+    # Strictly NEVER pass Bearer agent token on sovereign human resolution endpoints
+    code, data = _http_json(
+        "POST",
+        f"{ctrl_url}/api/v1/approvals/{apr_id}/{decision}",
+        token="",
+        body=req_body,
+        extra_headers=human_hdrs,
+    )
+    ok = code == 200
+    out = dict(data) if isinstance(data, dict) else {"raw": data}
+    out.setdefault("ok", ok)
+    out["http_status"] = code
+    return _emit(out, secrets_to_scrub=scrub_h, exit_code=(0 if ok else 1))
+
+
+_CONTROL_RESOURCE_PATHS: dict[str, str] = {
+    "health": "/api/v1/health",
+    "metrics": "/api/v1/overview/metrics",
+    "templates": "/api/v1/templates",
+    "identities": "/api/v1/identities",
+    "policies": "/api/v1/policies",
+    "mandates": "/api/v1/mandates",
+    "audit": "/api/v1/audit",
+}
+
+
+def _cmd_control(args: argparse.Namespace) -> int:
+    ctrl_url = _control_plane_url(args)
+    human_hdrs, scrub_h = _human_headers(args)
+    res_name = str(getattr(args, "resource", "health") or "health").strip().lower()
+    path = _CONTROL_RESOURCE_PATHS.get(res_name)
+    if not path:
+        return _emit(
+            {"ok": False, "error": f"unknown control resource: {res_name}", "supported": sorted(_CONTROL_RESOURCE_PATHS)},
+            secrets_to_scrub=scrub_h,
+            exit_code=2,
+        )
+    code, data = _http_json("GET", f"{ctrl_url}{path}", token="", extra_headers=human_hdrs or None)
+    ok = code == 200
+    out = dict(data) if isinstance(data, dict) else {"raw": data}
+    out.setdefault("ok", ok)
+    out["http_status"] = code
+    return _emit(out, secrets_to_scrub=scrub_h, exit_code=(0 if ok else 1))
+
+
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--store-url", default=argparse.SUPPRESS, help="Causal Bazaar base URL")
@@ -1806,6 +1956,60 @@ def build_parser() -> argparse.ArgumentParser:
     p_mount.add_argument("--print-cmd", action="store_true", help="Print delegated bazaar_edge_hand.py argv as JSON")
     p_mount.add_argument("extra_args", nargs=argparse.REMAINDER, help="Additional flags forwarded to bazaar_edge_hand.py")
 
+    ctrl_common = argparse.ArgumentParser(add_help=False)
+    ctrl_common.add_argument("--control-url", default="", help="RCP V4 Control Plane Hub base URL (default: BAZAAR_CONTROL_PLANE_URL or --store-url)")
+    ctrl_common.add_argument("--human-session", default="", help="Loopback human session token (X-Bazaar-Human-Session; or BAZAAR_HUMAN_SESSION)")
+    ctrl_common.add_argument("--cookie-session", default="", help="Human session cookie value cb_sess (or BAZAAR_COOKIE_SESSION)")
+
+    p_exec = sub.add_parser(
+        "execute",
+        parents=[common, ctrl_common],
+        help="Execute an action through RCP V4 Control Plane (:8832) with Mandate & HTTP 202 pause/approval handling",
+    )
+    p_exec.add_argument("action", help="Action pattern (e.g. catalog.query, sandbox.exec, email.send, card.issue)")
+    p_exec.add_argument("--identity-id", default="", help="Target idn_* identity ID")
+    p_exec.add_argument("--mandate-id", default="", help="Scoped mnd_* mandate ID")
+    p_exec.add_argument("--payload-json", default="{}", help="JSON object payload")
+    p_exec.add_argument("--estimated-cost-micros", type=int, default=None, help="Optional cost override in micro-USD")
+
+    p_aprs = sub.add_parser(
+        "approvals",
+        parents=[common, ctrl_common],
+        help="List approvals (human session) or poll a specific HTTP 202 approval_id",
+    )
+    p_aprs.add_argument("--status", default="awaiting_approval", help="Filter status when listing (default: awaiting_approval; '' for all)")
+    p_aprs.add_argument("--approval-id", default="", help="Poll one specific approval_id (Agent key or human session)")
+
+    p_app = sub.add_parser(
+        "approve",
+        parents=[common, ctrl_common],
+        help="Human-session approval of an HTTP 202 request (resumes paused sandbox)",
+    )
+    p_app.add_argument("approval_id", help="Pending apr_* ID")
+    p_app.add_argument("--note", default="", help="Audit note recorded in append-only ledger")
+    p_app.add_argument("--always-allow-under-micros", type=int, default=None, help="Optional non-redline auto-approve threshold upgrade")
+
+    p_deny = sub.add_parser(
+        "deny",
+        parents=[common, ctrl_common],
+        help="Human-session rejection of an HTTP 202 approval request",
+    )
+    p_deny.add_argument("approval_id", help="Pending apr_* ID")
+    p_deny.add_argument("--note", default="", help="Audit note recorded in append-only ledger")
+
+    p_ctrl = sub.add_parser(
+        "control",
+        parents=[common, ctrl_common],
+        help="Inspect RCP V4 Control Plane state (health, metrics, templates, identities, policies, mandates, audit)",
+    )
+    p_ctrl.add_argument(
+        "resource",
+        nargs="?",
+        default="health",
+        choices=sorted(_CONTROL_RESOURCE_PATHS),
+        help="Control Plane resource to inspect (default: health)",
+    )
+
     return root
 
 
@@ -1832,6 +2036,16 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_toggle(args)
         if cmd in ("mount", "mount-hand", "mount-pinky-or-http-hand"):
             return _cmd_mount(args)
+        if cmd == "execute":
+            return _cmd_execute(args)
+        if cmd == "approvals":
+            return _cmd_approvals(args)
+        if cmd == "approve":
+            return _cmd_resolve_approval(args, decision="approve")
+        if cmd == "deny":
+            return _cmd_resolve_approval(args, decision="deny")
+        if cmd == "control":
+            return _cmd_control(args)
         raise RuntimeError(f"Unhandled subcommand: {cmd}")
     except Exception as exc:
         return _emit({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, secrets_to_scrub=[], exit_code=2)
