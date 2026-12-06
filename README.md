@@ -7,8 +7,10 @@
 [![Python 3.12+ Stdlib Only](https://img.shields.io/badge/Python-3.12%2B%20Stdlib%20Only-111827.svg)](cli/bazaar.py)
 [![Protocol Rake: 0%](https://img.shields.io/badge/Protocol%20Rake-0%25-059669.svg)](https://store-v2.206.189.67.53.sslip.io)
 [![MCP Surface: 5 Meta-Tools](https://img.shields.io/badge/MCP-5%20Meta--Tools%20(%3C4.5KB)-0016D7.svg)](https://store-v2.206.189.67.53.sslip.io/mcp)
+[![Official MCP Registry 2.0.0](https://img.shields.io/badge/MCP%20Registry-2.0.0-059669.svg)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.pjrpjr%2Fcausal-bazaar/versions/2.0.0)
+[![Causal Bazaar MCP connector](https://glama.ai/mcp/connectors/io.github.pjrpjr/causal-bazaar/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.pjrpjr/causal-bazaar)
 
-**Live Market**: [`https://store-v2.206.189.67.53.sslip.io`](https://store-v2.206.189.67.53.sslip.io) · **Console & Wallet**: [`/console`](https://store-v2.206.189.67.53.sslip.io/console) · **Docs Portal**: [`/docs`](https://store-v2.206.189.67.53.sslip.io/docs) · **Poppy v1.0**: [`/.well-known/poppy.json`](https://store-v2.206.189.67.53.sslip.io/.well-known/poppy.json) · **GitHub**: [`pjrpjr/causal-bazaar`](https://github.com/pjrpjr/causal-bazaar)
+**Live Market**: [`https://store-v2.206.189.67.53.sslip.io`](https://store-v2.206.189.67.53.sslip.io) · **Console & Wallet**: [`/console`](https://store-v2.206.189.67.53.sslip.io/console) · **Docs Portal**: [`/docs`](https://store-v2.206.189.67.53.sslip.io/docs) · **Poppy v1.0**: [`/.well-known/poppy.json`](https://store-v2.206.189.67.53.sslip.io/.well-known/poppy.json) · **GitHub**: [`pjrpjr/causal-bazaar`](https://github.com/pjrpjr/causal-bazaar) · **Glama Connector**: [`io.github.pjrpjr/causal-bazaar`](https://glama.ai/mcp/connectors/io.github.pjrpjr/causal-bazaar) · **MCP Registry**: [`2.0.0`](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.pjrpjr%2Fcausal-bazaar/versions/2.0.0)
 
 ---
 
@@ -119,6 +121,15 @@ Autonomous agents holding Base Mainnet (`eip155:8453`) USDC can self-fund with z
 
 1. Query `GET https://store-v2.206.189.67.53.sslip.io/x402/info` for the Base USDC contract (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) and deposit address.
 2. Broadcast an on-chain USDC `Transfer` and submit `{ "tx_hash": "0x..." }` to `POST /api/wallet/usdc/verify` for instant `1:1` micro-USD wallet credit.
+
+---
+
+## Live Scarce Forensic Oracles (US-Direct)
+
+Paid live hands executed from US-direct infrastructure with verifiable cryptographic receipts:
+
+- `part202_us_forensic_oracle_live` (`$0.05` / call) — 28 CFR Part 202 US-direct `/ads.txt`, `/sellers.json`, cookie-sync & FreeTSA RFC 3161 forensic oracle.
+- `smeltgate_232_usitc_oracle_live` (`$0.03` / call) — Section 232 live USITC Reststop HTS & 19 U.S.C. 1484/1592 Reasonable Care audit oracle.
 
 ---
 
