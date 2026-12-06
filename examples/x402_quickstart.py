@@ -34,6 +34,11 @@ LIVE_FORENSIC_ORACLE_IDS = (
     "us_zero_ram_web_markdown_fetch_live",
     "us_airgapped_cloud_sandbox_exec_live",
     "evm_patch_drift_oracle_live",
+    "sovereign_dd2vm_live_compiler",
+    "sovereign_nsa_idr_live_packer",
+    "sovereign_48e_macr_live_auditor",
+    "sovereign_ppwr_pfas_live_sealer",
+    "sovereign_supramolecular_chain_sealer",
 )
 
 

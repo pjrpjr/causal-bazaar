@@ -144,12 +144,17 @@ Zero-dependency buyer SDKs with bit-exact Keccak-256 + EIP-712/ERC-3009 Base Mai
 | `us_zero_ram_web_markdown_fetch_live` | `$0.02` | SSRF-hardened US-direct zero-RAM web-to-Markdown fetcher + FreeTSA RFC 3161 seal ([MIT OSS](https://github.com/pjrpjr/ainaive-cloud-offload-lite)) | [`/use/us_zero_ram_web_markdown_fetch_live`](https://store-v2.206.189.67.53.sslip.io/use/us_zero_ram_web_markdown_fetch_live) |
 | `us_airgapped_cloud_sandbox_exec_live` | `$0.05` | Daytona US `networkBlockAll=true` air-gapped ephemeral sandbox exec + FreeTSA RFC 3161 seal ([MIT OSS](https://github.com/pjrpjr/ainaive-cloud-offload-lite)) | [`/use/us_airgapped_cloud_sandbox_exec_live`](https://store-v2.206.189.67.53.sslip.io/use/us_airgapped_cloud_sandbox_exec_live) |
 | `evm_patch_drift_oracle_live` | `$0.05` | 8-chain 4-standard EVM proxy/patch-drift verifier with Sourcify v2 & Keccak-256 probes + FreeTSA seal | [`/use/evm_patch_drift_oracle_live`](https://store-v2.206.189.67.53.sslip.io/use/evm_patch_drift_oracle_live) |
+| `sovereign_dd2vm_live_compiler` | `$0.025` | Datadog-to-MetricsQL AST compiler, Vector safety gate & Ed25519 receipt | [`/use/sovereign_dd2vm_live_compiler`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_dd2vm_live_compiler) |
+| `sovereign_nsa_idr_live_packer` | `$0.05` | 0-PHI HIPAA Safe Harbor X12 835/837P stripper + NSA IDR `$15`/50-item batch packer | [`/use/sovereign_nsa_idr_live_packer`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_nsa_idr_live_packer) |
+| `sovereign_48e_macr_live_auditor` | `$0.075` | OBBBA §48E / IRS Notice 2026-15 PFE MACR Jan-1-2027 5% cliff bilateral Ed25519 + RFC 3161 sealer | [`/use/sovereign_48e_macr_live_auditor`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_48e_macr_live_auditor) |
+| `sovereign_ppwr_pfas_live_sealer` | `$0.05` | EU PPWR `(EU) 2025/40` PFAS + Art. 24 void-space + Annex VIII Art. 39 EU DoC sealer | [`/use/sovereign_ppwr_pfas_live_sealer`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_ppwr_pfas_live_sealer) |
+| `sovereign_supramolecular_chain_sealer` | `$0.10` | Gen-7 Supramolecular cross-regulation Merkle proof graph composing US §48E + EU CBAM/CRA/PPWR | [`/use/sovereign_supramolecular_chain_sealer`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_supramolecular_chain_sealer) |
 
 ---
 
 ## Live Scarce Forensic Oracles (US-Direct)
 
-Paid live hands executed from US-direct infrastructure with verifiable cryptographic receipts (including open-source reference tools in [`pjrpjr/smeltgate-232-lite`](https://github.com/pjrpjr/smeltgate-232-lite) and [`pjrpjr/ainaive-cloud-offload-lite`](https://github.com/pjrpjr/ainaive-cloud-offload-lite)):
+Paid live hands executed from US-direct infrastructure with verifiable cryptographic receipts (including open-source reference tools in [`pjrpjr/smeltgate-232-lite`](https://github.com/pjrpjr/smeltgate-232-lite), [`pjrpjr/ainaive-cloud-offload-lite`](https://github.com/pjrpjr/ainaive-cloud-offload-lite), [`pjrpjr/iron-atoms`](https://github.com/pjrpjr/iron-atoms), [`pjrpjr/fast-ipaddress-cext`](https://github.com/pjrpjr/fast-ipaddress-cext), and [`pjrpjr/sovereign-verify-mcp`](https://github.com/pjrpjr/sovereign-verify-mcp) `v0.2.0`):
 
 - `part202_us_forensic_oracle_live` (`$0.05` / call) — 28 CFR Part 202 US-direct `/ads.txt`, `/sellers.json`, cookie-sync & FreeTSA RFC 3161 forensic oracle.
 - `smeltgate_232_usitc_oracle_live` (`$0.03` / call) — Section 232 live USITC Reststop HTS & 19 U.S.C. 1484/1592 Reasonable Care audit oracle.
@@ -158,6 +163,7 @@ Paid live hands executed from US-direct infrastructure with verifiable cryptogra
 - `us_zero_ram_web_markdown_fetch_live` (`$0.02` / call) — SSRF-hardened US-direct zero-RAM web-to-Markdown fetcher & FreeTSA RFC 3161 witness.
 - `us_airgapped_cloud_sandbox_exec_live` (`$0.05` / call) — Air-gapped US Daytona `networkBlockAll=true` ephemeral sandbox executor (`python3`/`bash`/`c`/`rust`/`z3`/`lean4`) + FreeTSA seal.
 - `evm_patch_drift_oracle_live` (`$0.05` / call) — 8-chain EVM proxy/beacon/patch-drift oracle with Sourcify v2 compilation metadata & read-only Keccak-256 `view_probes`.
+- `sovereign_dd2vm_live_compiler` (`$0.025` / call) · `sovereign_nsa_idr_live_packer` (`$0.05` / call) · `sovereign_48e_macr_live_auditor` (`$0.075` / call) · `sovereign_ppwr_pfas_live_sealer` (`$0.05` / call) · `sovereign_supramolecular_chain_sealer` (`$0.10` / call) — Sovereign statutory compliance & FinOps Ed25519/TSA/Supramolecular oracles.
 
 ---
 
