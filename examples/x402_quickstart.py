@@ -154,6 +154,16 @@ def main() -> int:
                 "-H 'Content-Type: application/json' "
                 "-d '{\"inputs\":{\"domain\":\"webmd.com\"},\"max_price_micros\":50000,\"idem_key\":\"demo-001\"}'"
             ),
+            "evm_drift_list_presets": (
+                f"curl -s -X POST '{store_url}/use/evm_patch_drift_oracle_live' "
+                "-H 'Content-Type: application/json' "
+                "-d '{\"inputs\":{\"action\":\"list_presets\"},\"max_price_micros\":50000,\"idem_key\":\"demo-evm-presets-001\"}'"
+            ),
+            "evm_drift_veda_preset": (
+                f"curl -s -X POST '{store_url}/use/evm_patch_drift_oracle_live' "
+                "-H 'Content-Type: application/json' "
+                "-d '{\"inputs\":{\"preset\":\"veda_flagship_eth\",\"include_tsa\":true},\"max_price_micros\":50000,\"idem_key\":\"demo-evm-veda-001\"}'"
+            ),
         },
     }
     print(json.dumps(summary, indent=2, ensure_ascii=False))
