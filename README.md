@@ -130,6 +130,8 @@ Paid live hands executed from US-direct infrastructure with verifiable cryptogra
 
 - `part202_us_forensic_oracle_live` (`$0.05` / call) — 28 CFR Part 202 US-direct `/ads.txt`, `/sellers.json`, cookie-sync & FreeTSA RFC 3161 forensic oracle.
 - `smeltgate_232_usitc_oracle_live` (`$0.03` / call) — Section 232 live USITC Reststop HTS & 19 U.S.C. 1484/1592 Reasonable Care audit oracle.
+- `evm_proxy_sourcify_oracle_live` (`$0.03` / call) — Ethereum/Arbitrum/Base/Optimism EIP-1967 & ZeppelinOS proxy slot decoder, bytecode SHA-256, Sourcify status & FreeTSA RFC 3161 seal.
+- `us_tls_dnssec_dmarc_witness_live` (`$0.02` / call) — US-direct live TCP/443 leaf cert SHA-256, Cloudflare DoH DNSSEC (`AD`), CAA/MX/SPF/DMARC witness & FreeTSA RFC 3161 seal.
 
 ---
 
