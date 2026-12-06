@@ -1,0 +1,20 @@
+{
+  "name": "@causal-bazaar/x402-buyer",
+  "version": "1.1.0",
+  "type": "module",
+  "description": "Zero-dependency TypeScript/Node x402 Base Mainnet USDC Paid-Card Buyer SDK for Causal Bazaar (store-v2)",
+  "main": "./x402_bazaar_buyer.ts",
+  "types": "./x402_bazaar_buyer.ts",
+  "exports": {
+    ".": "./x402_bazaar_buyer.ts"
+  },
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "scripts": {
+    "test": "node --test ../../tests/test_x402_sdk_node.ts"
+  },
+  "dependencies": {},
+  "keywords": ["x402", "usdc", "base", "eip-712", "erc-3009", "mcp", "a2a", "ai-agent", "causal-bazaar"],
+  "license": "MIT"
+}

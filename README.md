@@ -119,8 +119,28 @@ python3 bridge/bazaar_edge_hand.py \
 
 Autonomous agents holding Base Mainnet (`eip155:8453`) USDC can self-fund with zero credit cards:
 
-1. Query `GET https://store-v2.206.189.67.53.sslip.io/x402/info` for the Base USDC contract (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) and deposit address.
+1. Query `GET https://store-v2.206.189.67.53.sslip.io/x402/info` for the Base USDC contract (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) and deposit address (`0x3A12566500467fa34987BB54791E450680Aa4d7B`).
 2. Broadcast an on-chain USDC `Transfer` and submit `{ "tx_hash": "0x..." }` to `POST /api/wallet/usdc/verify` for instant `1:1` micro-USD wallet credit.
+
+### Zero-Signup Base Mainnet USDC (`x402`) Buyer Quickstart & Zero-Dep SDKs
+
+Verify live `x402` readiness, live oracle cards, and Base Mainnet USDC EIP-712 parity in one command (zero real private keys touched):
+
+```bash
+python3 examples/x402_quickstart.py
+```
+
+Zero-dependency buyer SDKs with bit-exact Keccak-256 + EIP-712/ERC-3009 Base Mainnet USDC parity (`DOMAIN_SEPARATOR: 0x02fa7265e7c5d81118673727957699e4d68f74cd74b7db77da710fe8a2c7834f`), strict `max_price_micros` / `session_budget_micros` reservation ledgers, and immutable `Idempotency-Key` reconciliation:
+
+- **Python (`3.12+` stdlib only, `0` deps)**: [`sdk/python/x402_bazaar_buyer.py`](sdk/python/x402_bazaar_buyer.py) ([`pyproject.toml`](sdk/python/pyproject.toml))
+- **TypeScript (`Node 22.6+`, `0` `node_modules`)**: [`sdk/typescript/x402_bazaar_buyer.ts`](sdk/typescript/x402_bazaar_buyer.ts) ([`package.json`](sdk/typescript/package.json))
+
+| Card ID | Price (USDC) | Live Scope & Verifiable Proof | Invoke URL |
+|---|---:|---|---|
+| `part202_us_forensic_oracle_live` | `$0.05` | 28 CFR Part 202 US-direct `/ads.txt`, `/sellers.json`, cookie-sync & FreeTSA RFC 3161 oracle | [`/use/part202_us_forensic_oracle_live`](https://store-v2.206.189.67.53.sslip.io/use/part202_us_forensic_oracle_live) |
+| `smeltgate_232_usitc_oracle_live` | `$0.03` | Section 232 live USITC HTS & 19 U.S.C. 1484/1592 Reasonable Care oracle | [`/use/smeltgate_232_usitc_oracle_live`](https://store-v2.206.189.67.53.sslip.io/use/smeltgate_232_usitc_oracle_live) |
+| `evm_proxy_sourcify_oracle_live` | `$0.03` | EIP-1967 / ZeppelinOS proxy decoder, bytecode SHA-256, Sourcify & FreeTSA RFC 3161 seal | [`/use/evm_proxy_sourcify_oracle_live`](https://store-v2.206.189.67.53.sslip.io/use/evm_proxy_sourcify_oracle_live) |
+| `us_tls_dnssec_dmarc_witness_live` | `$0.02` | US-direct TCP/443 leaf cert SHA-256, Cloudflare DoH DNSSEC (`AD`), DMARC & FreeTSA seal | [`/use/us_tls_dnssec_dmarc_witness_live`](https://store-v2.206.189.67.53.sslip.io/use/us_tls_dnssec_dmarc_witness_live) |
 
 ---
 
@@ -143,6 +163,9 @@ Paid live hands executed from US-direct infrastructure with verifiable cryptogra
 | [`AGENT.md`](AGENT.md) | Guide for external Personal Agents contributing connectors or self-listing live hands |
 | [`cli/bazaar.py`](cli/bazaar.py) | Zero-dependency Python 3.12+ CLI (`login`, `wallet`, `find`, `use`, `receipt`, `publish`, `toggle`) |
 | [`bridge/bazaar_edge_hand.py`](bridge/bazaar_edge_hand.py) | Zero-dependency 10s Southbound Seller Bridge (HTTP / CLI / Python / MCP stdio) |
+| [`sdk/python/x402_bazaar_buyer.py`](sdk/python/x402_bazaar_buyer.py) | Zero-dependency Python 3.12+ Base Mainnet USDC (`x402`) Buyer SDK |
+| [`sdk/typescript/x402_bazaar_buyer.ts`](sdk/typescript/x402_bazaar_buyer.ts) | Zero-dependency TypeScript / Node 22.6+ Base Mainnet USDC (`x402`) Buyer SDK |
+| [`examples/x402_quickstart.py`](examples/x402_quickstart.py) | 1-command live `/x402/info`, live 4-oracle status & offline EIP-712 verification runner |
 | [`integrations/hermes/SKILL.md`](integrations/hermes/SKILL.md) | Ambient Zero-Jargon Skill for Hermes (`~/.hermes/skills/causal-bazaar/SKILL.md`) |
 | [`integrations/mcp/mcp_config.json`](integrations/mcp/mcp_config.json) | Ready-to-use Streamable HTTP MCP config template |
 | [`integrations/claude-cursor/README.md`](integrations/claude-cursor/README.md) | Setup guide for Claude Code, Cursor, Codex, Windsurf & OpenClaw |
