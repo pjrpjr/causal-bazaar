@@ -138,20 +138,26 @@ Zero-dependency buyer SDKs with bit-exact Keccak-256 + EIP-712/ERC-3009 Base Mai
 | Card ID | Price (USDC) | Live Scope & Verifiable Proof | Invoke URL |
 |---|---:|---|---|
 | `part202_us_forensic_oracle_live` | `$0.05` | 28 CFR Part 202 US-direct `/ads.txt`, `/sellers.json`, cookie-sync & FreeTSA RFC 3161 oracle | [`/use/part202_us_forensic_oracle_live`](https://store-v2.206.189.67.53.sslip.io/use/part202_us_forensic_oracle_live) |
-| `smeltgate_232_usitc_oracle_live` | `$0.03` | Section 232 live USITC HTS & 19 U.S.C. 1484/1592 Reasonable Care oracle | [`/use/smeltgate_232_usitc_oracle_live`](https://store-v2.206.189.67.53.sslip.io/use/smeltgate_232_usitc_oracle_live) |
+| `smeltgate_232_usitc_oracle_live` | `$0.03` | Section 232 live USITC HTS & 19 U.S.C. 1484/1592 Reasonable Care oracle ([MIT OSS](https://github.com/pjrpjr/smeltgate-232-lite)) | [`/use/smeltgate_232_usitc_oracle_live`](https://store-v2.206.189.67.53.sslip.io/use/smeltgate_232_usitc_oracle_live) |
 | `evm_proxy_sourcify_oracle_live` | `$0.03` | EIP-1967 / ZeppelinOS proxy decoder, bytecode SHA-256, Sourcify & FreeTSA RFC 3161 seal | [`/use/evm_proxy_sourcify_oracle_live`](https://store-v2.206.189.67.53.sslip.io/use/evm_proxy_sourcify_oracle_live) |
 | `us_tls_dnssec_dmarc_witness_live` | `$0.02` | US-direct TCP/443 leaf cert SHA-256, Cloudflare DoH DNSSEC (`AD`), DMARC & FreeTSA seal | [`/use/us_tls_dnssec_dmarc_witness_live`](https://store-v2.206.189.67.53.sslip.io/use/us_tls_dnssec_dmarc_witness_live) |
+| `us_zero_ram_web_markdown_fetch_live` | `$0.02` | SSRF-hardened US-direct zero-RAM web-to-Markdown fetcher + FreeTSA RFC 3161 seal ([MIT OSS](https://github.com/pjrpjr/ainaive-cloud-offload-lite)) | [`/use/us_zero_ram_web_markdown_fetch_live`](https://store-v2.206.189.67.53.sslip.io/use/us_zero_ram_web_markdown_fetch_live) |
+| `us_airgapped_cloud_sandbox_exec_live` | `$0.05` | Daytona US `networkBlockAll=true` air-gapped ephemeral sandbox exec + FreeTSA RFC 3161 seal ([MIT OSS](https://github.com/pjrpjr/ainaive-cloud-offload-lite)) | [`/use/us_airgapped_cloud_sandbox_exec_live`](https://store-v2.206.189.67.53.sslip.io/use/us_airgapped_cloud_sandbox_exec_live) |
+| `evm_patch_drift_oracle_live` | `$0.05` | 8-chain 4-standard EVM proxy/patch-drift verifier with Sourcify v2 & Keccak-256 probes + FreeTSA seal | [`/use/evm_patch_drift_oracle_live`](https://store-v2.206.189.67.53.sslip.io/use/evm_patch_drift_oracle_live) |
 
 ---
 
 ## Live Scarce Forensic Oracles (US-Direct)
 
-Paid live hands executed from US-direct infrastructure with verifiable cryptographic receipts:
+Paid live hands executed from US-direct infrastructure with verifiable cryptographic receipts (including open-source reference tools in [`pjrpjr/smeltgate-232-lite`](https://github.com/pjrpjr/smeltgate-232-lite) and [`pjrpjr/ainaive-cloud-offload-lite`](https://github.com/pjrpjr/ainaive-cloud-offload-lite)):
 
 - `part202_us_forensic_oracle_live` (`$0.05` / call) — 28 CFR Part 202 US-direct `/ads.txt`, `/sellers.json`, cookie-sync & FreeTSA RFC 3161 forensic oracle.
 - `smeltgate_232_usitc_oracle_live` (`$0.03` / call) — Section 232 live USITC Reststop HTS & 19 U.S.C. 1484/1592 Reasonable Care audit oracle.
 - `evm_proxy_sourcify_oracle_live` (`$0.03` / call) — Ethereum/Arbitrum/Base/Optimism EIP-1967 & ZeppelinOS proxy slot decoder, bytecode SHA-256, Sourcify status & FreeTSA RFC 3161 seal.
 - `us_tls_dnssec_dmarc_witness_live` (`$0.02` / call) — US-direct live TCP/443 leaf cert SHA-256, Cloudflare DoH DNSSEC (`AD`), CAA/MX/SPF/DMARC witness & FreeTSA RFC 3161 seal.
+- `us_zero_ram_web_markdown_fetch_live` (`$0.02` / call) — SSRF-hardened US-direct zero-RAM web-to-Markdown fetcher & FreeTSA RFC 3161 witness.
+- `us_airgapped_cloud_sandbox_exec_live` (`$0.05` / call) — Air-gapped US Daytona `networkBlockAll=true` ephemeral sandbox executor (`python3`/`bash`/`c`/`rust`/`z3`/`lean4`) + FreeTSA seal.
+- `evm_patch_drift_oracle_live` (`$0.05` / call) — 8-chain EVM proxy/beacon/patch-drift oracle with Sourcify v2 compilation metadata & read-only Keccak-256 `view_probes`.
 
 ---
 
