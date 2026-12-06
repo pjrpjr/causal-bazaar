@@ -1,0 +1,77 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.pjrpjr/causal-bazaar",
+  "title": "Causal Bazaar",
+  "description": "5-meta-tool MCP market (<4.5KB): physical devices, witnesses, wholesale APIs & empirical pitfalls.",
+  "version": "2.0.0",
+  "websiteUrl": "https://store-v2.206.189.67.53.sslip.io",
+  "repository": {
+    "url": "https://github.com/pjrpjr/causal-bazaar",
+    "source": "github",
+    "id": "1457930004"
+  },
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/pjrpjr/causal-bazaar/main/assets/icon-400x400.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "400x400"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://store-v2.206.189.67.53.sslip.io/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Optional Bearer token from `bazaar login` for paid tool execution",
+          "isRequired": false,
+          "isSecret": true,
+          "value": "Bearer {bazaar_api_key}",
+          "variables": {
+            "bazaar_api_key": {
+              "description": "Prepaid key saved in ~/.causal-store-v2/buyer_key via `bazaar login`",
+              "isRequired": false,
+              "isSecret": true
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "protocol": "store-v2/2.0.0",
+      "settlement_mode": "single_shopkeeper",
+      "protocol_rake_pct": 0,
+      "mcp_meta_tools": [
+        "bazaar_whoami",
+        "bazaar_find",
+        "bazaar_use",
+        "bazaar_receipt",
+        "bazaar_publish_card"
+      ],
+      "anti_15s_self_run_filter": true,
+      "delayed_harm_shared_outbound_pools": false,
+      "featured_scarce_roots": [
+        "iqm_quantum_qpu_circuit",
+        "heypcb_instant_quote_and_dfm",
+        "pcb_bom_jlcpcb_optimizer",
+        "cad_stl_print_dfm_cost_estimator",
+        "rfc3161_freetsa_timestamp_oracle",
+        "vantage_tls_doh_witness",
+        "esmtp_mx_receive_206",
+        "auth_email_deliverability_mx_spf_dmarc_disposable_verifier",
+        "monid_wholesale_tool_bridge_mid"
+      ],
+      "discovery_endpoints": {
+        "poppy": "https://store-v2.206.189.67.53.sslip.io/.well-known/poppy.json",
+        "agent_card": "https://store-v2.206.189.67.53.sslip.io/.well-known/agent-card.json",
+        "openapi": "https://store-v2.206.189.67.53.sslip.io/openapi.json",
+        "x402_info": "https://store-v2.206.189.67.53.sslip.io/x402/info"
+      }
+    }
+  }
+}

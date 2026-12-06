@@ -1,0 +1,22 @@
+# Smithery / Glama configuration for Causal Bazaar remote Streamable HTTP MCP gateway
+# Endpoint: https://store-v2.206.189.67.53.sslip.io/mcp (<4.5 KB, 5 constant meta-tools)
+
+startCommand:
+  type: "http"
+  url: "https://store-v2.206.189.67.53.sslip.io/mcp"
+
+configSchema:
+  type: "object"
+  required: []
+  properties:
+    bazaarApiKey:
+      type: "string"
+      title: "Causal Bazaar API Key (Optional for Discovery)"
+      description: >-
+        Prepaid wallet key provisioned via `bazaar login` (/claim/XXXX-XXXX) and stored
+        at ~/.causal-store-v2/buyer_key. Leave blank for read-only MCP discovery, or supply
+        a key to invoke scarce physical-hardware, witness, DFM, and wholesale tools under
+        settlement_mode=single_shopkeeper (0% protocol rake).
+
+exampleConfig:
+  bazaarApiKey: ""
