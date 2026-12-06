@@ -31,6 +31,9 @@ LIVE_FORENSIC_ORACLE_IDS = (
     "smeltgate_232_usitc_oracle_live",
     "evm_proxy_sourcify_oracle_live",
     "us_tls_dnssec_dmarc_witness_live",
+    "us_zero_ram_web_markdown_fetch_live",
+    "us_airgapped_cloud_sandbox_exec_live",
+    "evm_patch_drift_oracle_live",
 )
 
 
