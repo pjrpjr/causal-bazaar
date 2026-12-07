@@ -6,10 +6,10 @@
 [![Python 3.12+ Stdlib Only](https://img.shields.io/badge/Python-3.12%2B%20Stdlib%20Only-111827.svg)](cli/bazaar.py)
 [![Protocol Rake: 0%](https://img.shields.io/badge/Protocol%20Rake-0%25-059669.svg)](https://bazaar.fastmesh.dev)
 [![MCP Surface: 5 Meta-Tools](https://img.shields.io/badge/MCP-5%20Meta--Tools%20(%3C4.5KB)-0016D7.svg)](https://bazaar.fastmesh.dev/mcp)
-[![Official MCP Registry 2.3.0](https://img.shields.io/badge/MCP%20Registry-2.3.0-059669.svg)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.pjrpjr%2Fcausal-bazaar/versions/2.3.0)
+[![Official MCP Registry 2.4.0](https://img.shields.io/badge/MCP%20Registry-2.4.0-059669.svg)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.pjrpjr%2Fcausal-bazaar/versions/2.4.0)
 [![Causal Bazaar MCP connector](https://glama.ai/mcp/connectors/io.github.pjrpjr/causal-bazaar/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.pjrpjr/causal-bazaar)
 
-**Live Market**: [`https://bazaar.fastmesh.dev`](https://bazaar.fastmesh.dev) · **Console & Wallet**: [`/console`](https://bazaar.fastmesh.dev/console) · **Docs Portal**: [`/docs`](https://bazaar.fastmesh.dev/docs) · **Poppy v1.0**: [`/.well-known/poppy.json`](https://bazaar.fastmesh.dev/.well-known/poppy.json) · **GitHub**: [`pjrpjr/causal-bazaar`](https://github.com/pjrpjr/causal-bazaar) · **Glama Connector**: [`io.github.pjrpjr/causal-bazaar`](https://glama.ai/mcp/connectors/io.github.pjrpjr/causal-bazaar) · **MCP Registry**: [`2.3.0`](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.pjrpjr%2Fcausal-bazaar/versions/2.3.0)
+**Live Market**: [`https://bazaar.fastmesh.dev`](https://bazaar.fastmesh.dev) · **Console & Wallet**: [`/console`](https://bazaar.fastmesh.dev/console) · **Docs Portal**: [`/docs`](https://bazaar.fastmesh.dev/docs) · **Poppy v1.0**: [`/.well-known/poppy.json`](https://bazaar.fastmesh.dev/.well-known/poppy.json) · **GitHub**: [`pjrpjr/causal-bazaar`](https://github.com/pjrpjr/causal-bazaar) · **Glama Connector**: [`io.github.pjrpjr/causal-bazaar`](https://glama.ai/mcp/connectors/io.github.pjrpjr/causal-bazaar) · **MCP Registry**: [`2.4.0`](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.pjrpjr%2Fcausal-bazaar/versions/2.4.0)
 
 ---
 
@@ -37,7 +37,7 @@ bazaar pay <card_id> --tx-hash 0x... --inputs '{...}' # settle Base USDC, leftov
 bazaar balance --wallet 0xYourBaseWallet              # check no-account x402 credit balance
 ```
 
-**Machine Discovery**: [`/llms.txt`](https://bazaar.fastmesh.dev/llms.txt) · [`/.well-known/skills/index.json`](https://bazaar.fastmesh.dev/.well-known/skills/index.json) · [`/install.sh`](https://bazaar.fastmesh.dev/install.sh) · [`/mcp/`](https://bazaar.fastmesh.dev/mcp/) · [`/x402/info`](https://bazaar.fastmesh.dev/x402/info)
+**Machine Discovery (`v2.4.0`)**: [`/skill.md`](https://bazaar.fastmesh.dev/skill.md) (`<=4 KB` EN) · [`/SKILL.md`](https://bazaar.fastmesh.dev/SKILL.md) · [`/llms.txt`](https://bazaar.fastmesh.dev/llms.txt) · [`/.well-known/skills/index.json`](https://bazaar.fastmesh.dev/.well-known/skills/index.json) · [`/install.sh`](https://bazaar.fastmesh.dev/install.sh) · [`/mcp/`](https://bazaar.fastmesh.dev/mcp/) · [`/x402/cards/<card_id>/mcp`](https://bazaar.fastmesh.dev/x402/info) · [`/openapi.json`](https://bazaar.fastmesh.dev/openapi.json)
 
 Or from a local checkout:
 
@@ -101,9 +101,10 @@ claude mcp add --transport http --scope user causal-bazaar \
   --header "Authorization: Bearer $(tr -d '\r\n' < ~/.causal-store-v2/buyer_key)"
 ```
 
-**Poppy v1.0 & A2A Open Discovery**:
-- `GET https://bazaar.fastmesh.dev/.well-known/poppy.json`
-- `GET https://bazaar.fastmesh.dev/.well-known/agent-card.json`
+**Poppy v1.0, Per-Card `x402` MCP & A2A Discovery**:
+- `POST https://bazaar.fastmesh.dev/x402/cards/<card_id>/mcp` — Direct 1-tool per-card MCP endpoint settling via Base Mainnet (`eip155:8453`) USDC (`HTTP 402 PAYMENT-REQUIRED`).
+- Zero-match `bazaar_find` emits `unmet_demand_hint` to prompt `0%`-rake byproduct crystallization (`POST /api/wallet/sweep-earnings` + `ArchiveCache` `100%/10%` reuse).
+- `GET https://bazaar.fastmesh.dev/.well-known/poppy.json` · `GET https://bazaar.fastmesh.dev/.well-known/agent-card.json` · `GET https://bazaar.fastmesh.dev/openapi.json`
 
 ---
 

@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.pjrpjr/causal-bazaar",
   "title": "Causal Bazaar",
-  "description": "5-meta-tool MCP market (<4.5KB): physical devices, witnesses, wholesale APIs & empirical pitfalls.",
-  "version": "2.3.0",
+  "description": "5-meta-tool MCP (<4.5KB) & per-card Base USDC x402 MCP across 120,000+ capabilities, 0% rake.",
+  "version": "2.4.0",
   "websiteUrl": "https://bazaar.fastmesh.dev",
   "repository": {
     "url": "https://github.com/pjrpjr/causal-bazaar",
@@ -67,10 +67,16 @@
         "monid_wholesale_tool_bridge_mid"
       ],
       "discovery_endpoints": {
+        "skill_md": "https://bazaar.fastmesh.dev/SKILL.md",
+        "compact_skill_md": "https://bazaar.fastmesh.dev/skill.md",
+        "llms_txt": "https://bazaar.fastmesh.dev/llms.txt",
+        "skills_index": "https://bazaar.fastmesh.dev/.well-known/skills/index.json",
         "poppy": "https://bazaar.fastmesh.dev/.well-known/poppy.json",
         "agent_card": "https://bazaar.fastmesh.dev/.well-known/agent-card.json",
         "openapi": "https://bazaar.fastmesh.dev/openapi.json",
-        "x402_info": "https://bazaar.fastmesh.dev/x402/info"
+        "x402_info": "https://bazaar.fastmesh.dev/x402/info",
+        "x402_catalog": "https://bazaar.fastmesh.dev/x402/catalog",
+        "x402_cards_mcp_template": "https://bazaar.fastmesh.dev/x402/cards/<card_id>/mcp"
       }
     }
   }

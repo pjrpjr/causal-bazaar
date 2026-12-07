@@ -85,6 +85,16 @@ class TestSkillMdV240Hygiene(unittest.TestCase):
 
         self.assertIn("causal-bazaar-installer/2.4.0", install_sh)
 
+        server_json = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+        self.assertEqual(server_json["version"], "2.4.0")
+        self.assertEqual(server_json["websiteUrl"], "https://bazaar.fastmesh.dev")
+        readme_md = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("2.3.0", readme_md)
+        self.assertIn("/x402/cards/<card_id>/mcp", readme_md)
+        self.assertIn("/skill.md", readme_md)
+        for banned in BANNED_MARKERS:
+            self.assertNotIn(banned, readme_md)
+
     def test_02_install_sh_injects_unified_v240_skill_and_cli_version(self) -> None:
         expected_skill = (ROOT / "SKILL.md").read_bytes()
         expected_hermes = (ROOT / "integrations" / "hermes" / "SKILL.md").read_bytes()
