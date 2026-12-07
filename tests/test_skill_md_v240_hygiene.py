@@ -22,6 +22,7 @@ BANNED_MARKERS = (
     "9f7eeab4",
     "Stationary Custodian",
     "206.189.67.53",
+    "sk2_",
 )
 
 
