@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / "sdk" / "python"))
 
 import x402_bazaar_buyer as sdk  # noqa: E402
 
-DEFAULT_STORE_URL = "https://store-v2.206.189.67.53.sslip.io"
+DEFAULT_STORE_URL = "https://bazaar.fastmesh.dev"
 LIVE_FORENSIC_ORACLE_IDS = (
     "part202_us_forensic_oracle_live",
     "smeltgate_232_usitc_oracle_live",
@@ -51,7 +51,7 @@ def _fetch_json(url: str, *, timeout: float = 15.0) -> tuple[int, dict[str, Any]
         url,
         headers={
             "Accept": "application/json",
-            "User-Agent": "causal-bazaar-x402-quickstart/2.2.0",
+            "User-Agent": "causal-bazaar-x402-quickstart/2.3.0",
         },
         method="GET",
     )

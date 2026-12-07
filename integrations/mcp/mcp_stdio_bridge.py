@@ -40,7 +40,7 @@ import urllib.parse
 import urllib.request
 
 BRIDGE_VERSION = "2.3.0"
-DEFAULT_MCP_URL = "https://store-v2.206.189.67.53.sslip.io/mcp"
+DEFAULT_MCP_URL = "https://bazaar.fastmesh.dev/mcp"
 DEFAULT_KEYRING_DIR = Path.home() / ".causal-store-v2"
 DEFAULT_KEY_FILE = DEFAULT_KEYRING_DIR / "buyer_key"
 DEFAULT_SELLER_KEY_FILE = DEFAULT_KEYRING_DIR / "edge_seat_key"

@@ -490,7 +490,7 @@ class TestX402PythonSDKAndDiscovery(unittest.TestCase):
         # M-04: URL-safe unpadded base64 accepted; non-canonical padding/bits rejected
         valid_v2 = {
             "x402Version": 2,
-            "resource": {"url": "https://store-v2.206.189.67.53.sslip.io/use/card_a"},
+            "resource": {"url": "https://bazaar.fastmesh.dev/use/card_a"},
             "accepts": [
                 {
                     "scheme": "exact",
@@ -532,7 +532,7 @@ class TestX402PythonSDKAndDiscovery(unittest.TestCase):
                 ch_res,
                 max_price_micros=5000,
                 pin_policy=pin,
-                expected_resource="https://store-v2.206.189.67.53.sslip.io/use/card_b",
+                expected_resource="https://bazaar.fastmesh.dev/use/card_b",
             )
 
         # H-03: Inconsistent X402PinPolicy rejected
@@ -739,9 +739,9 @@ class TestX402PythonSDKAndDiscovery(unittest.TestCase):
         with self.assertRaises(sdk.X402ValidationError):
             sdk.validate_run_id(".")
         for bad_url in (
-            "https://store-v2.206.189.67.53.sslip.io/api?x=1#frag",
-            "https://store-v2.206.189.67.53.sslip.io?",
-            "https://store-v2.206.189.67.53.sslip.io#",
+            "https://bazaar.fastmesh.dev/api?x=1#frag",
+            "https://bazaar.fastmesh.dev?",
+            "https://bazaar.fastmesh.dev#",
         ):
             with self.assertRaises(sdk.X402ValidationError):
                 sdk.validate_base_url(bad_url)
@@ -780,7 +780,7 @@ class TestX402PythonSDKAndDiscovery(unittest.TestCase):
                 ch_missing_res,
                 max_price_micros=5000,
                 pin_policy=sdk.X402PinPolicy(),
-                expected_resource="https://store-v2.206.189.67.53.sslip.io/use/card_a",
+                expected_resource="https://bazaar.fastmesh.dev/use/card_a",
             )
 
         # L-01: Extended secret redaction
@@ -822,7 +822,7 @@ class TestX402PythonSDKAndDiscovery(unittest.TestCase):
             amount_micros=4000,
             pay_to=sdk.BAZAAR_BASE_USDC_PAY_TO,
             asset_contract=sdk.BASE_MAINNET_USDC_CONTRACT,
-            resource="https://store-v2.206.189.67.53.sslip.io/use/defi_amm_slippage_and_liquidation_cliff_oracle",
+            resource="https://bazaar.fastmesh.dev/use/defi_amm_slippage_and_liquidation_cliff_oracle",
             max_timeout_seconds=60,
             token_name=sdk.BASE_MAINNET_USDC_NAME,
             token_version=sdk.BASE_MAINNET_USDC_VERSION,
@@ -865,7 +865,7 @@ const req = {{
   amountMicros: 4000,
   payTo: sdk.BAZAAR_BASE_USDC_PAY_TO,
   assetContract: sdk.BASE_MAINNET_USDC_CONTRACT,
-  resource: "https://store-v2.206.189.67.53.sslip.io/use/defi_amm_slippage_and_liquidation_cliff_oracle",
+  resource: "https://bazaar.fastmesh.dev/use/defi_amm_slippage_and_liquidation_cliff_oracle",
   maxTimeoutSeconds: 60,
   tokenName: sdk.BASE_MAINNET_USDC_NAME,
   tokenVersion: sdk.BASE_MAINNET_USDC_VERSION,

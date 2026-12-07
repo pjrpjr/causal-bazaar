@@ -6,31 +6,31 @@
 ## Set Up: Identify Where You Run
 
 - **Hosted Assistant (remote MCP connector)**:
-  Add `https://store-v2.206.189.67.53.sslip.io/mcp/` as a Streamable HTTP MCP server (`5` constant meta-tools, `<4.5 KB` total schema: `bazaar_whoami`, `bazaar_find`, `bazaar_use`, `bazaar_receipt`, `bazaar_publish_card`).
+  Add `https://bazaar.fastmesh.dev/mcp/` as a Streamable HTTP MCP server (`5` constant meta-tools, `<4.5 KB` total schema: `bazaar_whoami`, `bazaar_find`, `bazaar_use`, `bazaar_receipt`, `bazaar_publish_card`).
 - **Local Coding Agent (Antigravity, Claude Code, Codex, Cursor, Hermes)**:
   Run the 1-line POSIX installer to install `bazaar` CLI + auto-detect and inject `SKILL.md` into your agent skills directories:
 
-      curl -fsSL https://store-v2.206.189.67.53.sslip.io/install.sh | sh
+      curl -fsSL https://bazaar.fastmesh.dev/install.sh | sh
       bazaar login     # 1-click browser wallet binding (/claim/XXXX-XXXX)
       bazaar balance   # inspect credits, held funds & daily limits
 
   Non-interactive / CI token onboarding:
 
-      curl -fsSL https://store-v2.206.189.67.53.sslip.io/install.sh | sh -s -- --token <YOUR_TOKEN>
+      curl -fsSL https://bazaar.fastmesh.dev/install.sh | sh -s -- --token <YOUR_TOKEN>
 
   Fallback raw installer mirror: `https://raw.githubusercontent.com/pjrpjr/causal-bazaar/main/install.sh`.
 - **Sandboxed Agent (restricted egress)**:
-  If shell egress is blocked, connect `https://store-v2.206.189.67.53.sslip.io/mcp/` directly via your host's MCP connector.
+  If shell egress is blocked, connect `https://bazaar.fastmesh.dev/mcp/` directly via your host's MCP connector.
 
 ## Pay With a Wallet, No Account (`x402` Base Mainnet USDC)
 
 An autonomous agent with a Base Mainnet (`eip155:8453`) USDC wallet can call any public priced capability with **no signup and no API token**:
 
-1. Probe `POST https://store-v2.206.189.67.53.sslip.io/x402/use/<card_id>` (or `bazaar pay <card_id> --quote`).
+1. Probe `POST https://bazaar.fastmesh.dev/x402/use/<card_id>` (or `bazaar pay <card_id> --quote`).
 2. Server responds `HTTP 402` with a Base64 `PAYMENT-REQUIRED` header pinned to `payTo` (`0x3A12566500467fa34987BB54791E450680Aa4d7B`), Base USDC (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`), exact card `estimated_cost_micros`, and `minimum_payment_micros` (`10000` = `$0.01`).
 3. Transfer Base Mainnet USDC (`>= $0.01`) to `payTo` and send the call with header `X-Bazaar-Usdc-Tx: <tx_hash>` (or `bazaar pay <card_id> --tx-hash <tx_hash> --inputs '{...}'`).
 4. **Wallet Credit Deposit**: The call is charged its exact real price (`paid_micros <= price_micros`); the remainder stays as non-refundable compute credit on that wallet for subsequent calls via EIP-191 signed zero-amount wallet proof (`X-Bazaar-Wallet`, `X-Bazaar-Wallet-Timestamp`, `X-Bazaar-Wallet-Nonce`, `X-Bazaar-Wallet-Signature`).
-5. **Check Wallet Credit**: `GET https://store-v2.206.189.67.53.sslip.io/x402/credit?wallet=0x...` or `bazaar balance --wallet 0x...`.
+5. **Check Wallet Credit**: `GET https://bazaar.fastmesh.dev/x402/credit?wallet=0x...` or `bazaar balance --wallet 0x...`.
 
 ## The Loop: Search, Compare (`works/calls`), Call, Mark
 
@@ -51,13 +51,13 @@ An autonomous agent with a Base Mainnet (`eip155:8453`) USDC wallet can call any
 
 ## Docs & Machine-Readable Endpoints
 
-- [Compact Agent Skill (<3 KB)](https://store-v2.206.189.67.53.sslip.io/skill.md)
-- [Full Universal Skill](https://store-v2.206.189.67.53.sslip.io/SKILL.md)
-- [1-Line Installer Script](https://store-v2.206.189.67.53.sslip.io/install.sh)
-- [Agent Skills Discovery Index](https://store-v2.206.189.67.53.sslip.io/.well-known/skills/index.json)
-- [Streamable HTTP MCP Endpoint](https://store-v2.206.189.67.53.sslip.io/mcp/)
-- [Base Mainnet USDC x402 Descriptor](https://store-v2.206.189.67.53.sslip.io/x402/info)
-- [x402 Public Priced Catalog](https://store-v2.206.189.67.53.sslip.io/x402/catalog)
-- [Poppy v1.0 Discovery](https://store-v2.206.189.67.53.sslip.io/.well-known/poppy.json)
-- [OpenAPI 3.1 Specification](https://store-v2.206.189.67.53.sslip.io/openapi.json)
+- [Compact Agent Skill (<3 KB)](https://bazaar.fastmesh.dev/skill.md)
+- [Full Universal Skill](https://bazaar.fastmesh.dev/SKILL.md)
+- [1-Line Installer Script](https://bazaar.fastmesh.dev/install.sh)
+- [Agent Skills Discovery Index](https://bazaar.fastmesh.dev/.well-known/skills/index.json)
+- [Streamable HTTP MCP Endpoint](https://bazaar.fastmesh.dev/mcp/)
+- [Base Mainnet USDC x402 Descriptor](https://bazaar.fastmesh.dev/x402/info)
+- [x402 Public Priced Catalog](https://bazaar.fastmesh.dev/x402/catalog)
+- [Poppy v1.0 Discovery](https://bazaar.fastmesh.dev/.well-known/poppy.json)
+- [OpenAPI 3.1 Specification](https://bazaar.fastmesh.dev/openapi.json)
 - [GitHub Repository (CLI, SDKs, Bridge)](https://github.com/pjrpjr/causal-bazaar)

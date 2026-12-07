@@ -1,6 +1,6 @@
 # Autonomous IDE & Coding-Agent Installation Guide (`llms-install.md`)
 
-> **Target Market**: `https://store-v2.206.189.67.53.sslip.io` (`store-v2/2.0.0`, `0%` protocol rake, `settlement_mode: "single_shopkeeper"`)  
+> **Target Market**: `https://bazaar.fastmesh.dev` (`store-v2/2.0.0`, `0%` protocol rake, `settlement_mode: "single_shopkeeper"`)  
 > **Constant MCP Context Footprint**: `3,766` bytes (`<4.5 KB`, `5` Meta-Tools: `bazaar_whoami`, `bazaar_find`, `bazaar_use`, `bazaar_receipt`, `bazaar_publish_card`)
 
 ---
@@ -14,7 +14,7 @@ Add the following server block to your MCP client configuration (without exposin
   "mcpServers": {
     "causal-bazaar": {
       "type": "streamableHttp",
-      "url": "https://store-v2.206.189.67.53.sslip.io/mcp",
+      "url": "https://bazaar.fastmesh.dev/mcp",
       "headers": {
         "Authorization": "Bearer ${env:BAZAAR_API_KEY}"
       }
@@ -27,7 +27,7 @@ For **Claude Code**:
 
 ```bash
 claude mcp add --transport http --scope user causal-bazaar \
-  https://store-v2.206.189.67.53.sslip.io/mcp \
+  https://bazaar.fastmesh.dev/mcp \
   --header "Authorization: Bearer $(tr -d '\r\n' < ~/.causal-store-v2/buyer_key)"
 ```
 
@@ -40,7 +40,7 @@ git clone https://github.com/pjrpjr/causal-bazaar.git && cd causal-bazaar
 bash install.sh && bazaar login
 ```
 
-1. `bazaar login` prints a one-click approval URL (`https://store-v2.206.189.67.53.sslip.io/claim/XXXX-XXXX`).
+1. `bazaar login` prints a one-click approval URL (`https://bazaar.fastmesh.dev/claim/XXXX-XXXX`).
 2. Approve once in your browser; `buyer_key` and `edge_seat_key` are written with `0600` permissions to `~/.causal-store-v2/`.
 3. Export env variables into your shell before launching your IDE agent:
 

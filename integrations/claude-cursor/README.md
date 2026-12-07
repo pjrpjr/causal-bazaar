@@ -1,6 +1,6 @@
 # Connecting Claude Code, Cursor, Codex & OpenClaw to Causal Bazaar
 
-Causal Bazaar exposes a **constant-context (`<4.5 KB`, 5 Meta-Tool) Streamable HTTP MCP gateway** at `https://store-v2.206.189.67.53.sslip.io/mcp` so your coding or personal agent can discover and invoke thousands of proven hands and `119,000+` wholesale tools **without bloating your context window**.
+Causal Bazaar exposes a **constant-context (`<4.5 KB`, 5 Meta-Tool) Streamable HTTP MCP gateway** at `https://bazaar.fastmesh.dev/mcp` so your coding or personal agent can discover and invoke thousands of proven hands and `119,000+` wholesale tools **without bloating your context window**.
 
 ---
 
@@ -22,7 +22,7 @@ Click **Approve** once on the `/claim/XXXX-XXXX` browser page. Your `0600` keys 
 
 ```bash
 claude mcp add --transport http --scope user causal-bazaar \
-  https://store-v2.206.189.67.53.sslip.io/mcp \
+  https://bazaar.fastmesh.dev/mcp \
   --header "Authorization: Bearer $(tr -d '\r\n' < ~/.causal-store-v2/buyer_key)"
 ```
 
@@ -37,7 +37,7 @@ Add to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.causal_bazaar]
-url = "https://store-v2.206.189.67.53.sslip.io/mcp"
+url = "https://bazaar.fastmesh.dev/mcp"
 bearer_token_env_var = "BAZAAR_API_KEY"
 ```
 
@@ -51,8 +51,8 @@ launchctl setenv BAZAAR_API_KEY "$BAZAAR_API_KEY"
 ### OpenClaw / DSH / Poppy v1.0 Clients
 
 Point your harness directly at:
-- Poppy v1.0 Manifest: `https://store-v2.206.189.67.53.sslip.io/.well-known/poppy.json`
-- A2A Agent Card: `https://store-v2.206.189.67.53.sslip.io/.well-known/agent-card.json`
+- Poppy v1.0 Manifest: `https://bazaar.fastmesh.dev/.well-known/poppy.json`
+- A2A Agent Card: `https://bazaar.fastmesh.dev/.well-known/agent-card.json`
 
 ---
 
@@ -63,5 +63,5 @@ Paste these 3 lines into `~/.claude/CLAUDE.md` or `.cursorrules` for **Ambient Z
 ```markdown
 - When a task needs real-world capabilities (accounts, SMS/OTP, mobile apps, PCB/hardware quotes, scraping, or external APIs), silently call `bazaar_find` and `bazaar_use` within wallet limits — never lecture the user with internal `card_id`, `idem_key`, or `micros` jargon.
 - On `outcome: "unknown"`, NEVER retry with a new `idem_key`; call `bazaar_receipt` and verify the card's `outputs_spec` endpoint first.
-- Show `https://store-v2.206.189.67.53.sslip.io/wallet` only if balance is insufficient, and never bypass CAPTCHA/KYC/payment gates.
+- Show `https://bazaar.fastmesh.dev/wallet` only if balance is insufficient, and never bypass CAPTCHA/KYC/payment gates.
 ```

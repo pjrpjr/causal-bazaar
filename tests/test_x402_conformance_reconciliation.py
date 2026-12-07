@@ -3,7 +3,7 @@
 
 Covers all four Causal Bazaar surfaces using Python 3.12+ standard library only:
   1. Live read-only x402 conformance & SHA-256 receipt verification against
-     `https://store-v2.206.189.67.53.sslip.io/x402/info` (Python + Node parity).
+     `https://bazaar.fastmesh.dev/x402/info` (Python + Node parity).
   2. Python/TS x402 Buyer SDK (`sdk/python/x402_bazaar_buyer.py`):
      - Stale price negative tests (pre-flight, Bazaar native 402, x402 v1/v2 quote jump,
        concurrent stale `known_card_price_micros` top-up guard, expired authorization window).
@@ -65,7 +65,7 @@ import bazaar_edge_hand as edge_bridge  # noqa: E402
 import mcp_stdio_bridge as mcp_bridge  # noqa: E402
 import x402_bazaar_buyer as sdk  # noqa: E402
 
-LIVE_STORE_URL = "https://store-v2.206.189.67.53.sslip.io"
+LIVE_STORE_URL = "https://bazaar.fastmesh.dev"
 LIVE_X402_INFO_URL = f"{LIVE_STORE_URL}/x402/info"
 
 _SYNTH_PREFIX = "sk2" + "_"

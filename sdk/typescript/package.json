@@ -1,6 +1,6 @@
 {
   "name": "@causal-bazaar/x402-buyer",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "Zero-dependency TypeScript/Node x402 Base Mainnet USDC Paid-Card Buyer SDK for Causal Bazaar (store-v2)",
   "main": "./x402_bazaar_buyer.ts",

@@ -1,9 +1,9 @@
 # Smithery / Glama configuration for Causal Bazaar remote Streamable HTTP MCP gateway
-# Endpoint: https://store-v2.206.189.67.53.sslip.io/mcp (<4.5 KB, 5 constant meta-tools)
+# Endpoint: https://bazaar.fastmesh.dev/mcp (<4.5 KB, 5 constant meta-tools)
 
 startCommand:
   type: "http"
-  url: "https://store-v2.206.189.67.53.sslip.io/mcp"
+  url: "https://bazaar.fastmesh.dev/mcp"
 
 configSchema:
   type: "object"

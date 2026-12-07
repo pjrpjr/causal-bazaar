@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Southbound 10-Second Full-Blooded Edge Hand Bridge for Causal Store v2.
 
-Mounts any local or deployed capability — HTTP web apps (e.g. "全球羊毛情报中心",
+Mounts any local or deployed capability — HTTP web apps (e.g. live intelligence hubs,
 DSH HTTP services), arbitrary local CLI binaries/scripts, in-process Python
 callables, or local MCP stdio servers — onto Causal Store v2 as a live
 ``async_poll`` hand over pure outbound HTTP(S), with zero port forwarding,
@@ -40,7 +40,7 @@ import urllib.parse
 import urllib.request
 
 BRIDGE_VERSION = "1.0.0"
-DEFAULT_STORE_URL = "https://store-v2.206.189.67.53.sslip.io"
+DEFAULT_STORE_URL = "https://bazaar.fastmesh.dev"
 DEFAULT_SEAT_KEY_PATH = Path.home() / ".causal-store-v2" / "edge_seat_key"
 DEFAULT_GATE = "03 设备"
 MAX_FULFILL_BODY_BYTES = 220 * 1024  # Safely under store_v2 server.py 256 KiB limit

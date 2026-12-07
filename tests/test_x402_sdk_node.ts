@@ -432,7 +432,7 @@ test("02. EIP-55, offline EIP-712 ecrecover low-S, base64 canonical & anti-spoof
   // M-04: URL-safe base64 accepted; non-canonical padding/trailing bits rejected
   const v2Payload = {
     x402Version: 2,
-    resource: { url: "https://store-v2.206.189.67.53.sslip.io/use/card_a" },
+    resource: { url: "https://bazaar.fastmesh.dev/use/card_a" },
     accepts: [
       {
         scheme: "exact",
@@ -475,7 +475,7 @@ test("02. EIP-55, offline EIP-712 ecrecover low-S, base64 canonical & anti-spoof
       sdk.selectVerifiedRequirement(chUrl, {
         maxPriceMicros: 5000,
         pinPolicy: pin,
-        expectedResource: "https://store-v2.206.189.67.53.sslip.io/use/card_other",
+        expectedResource: "https://bazaar.fastmesh.dev/use/card_other",
       }),
     sdk.X402SecurityError,
   );
@@ -664,9 +664,9 @@ test("04. Coroner H-02/H-03/M-01/M-02/M-03/L-01 regressions", async () => {
   }
   assert.throws(() => sdk.validateRunId("."), sdk.X402ValidationError);
   for (const badUrl of [
-    "https://store-v2.206.189.67.53.sslip.io/api?x=1#f",
-    "https://store-v2.206.189.67.53.sslip.io?",
-    "https://store-v2.206.189.67.53.sslip.io#",
+    "https://bazaar.fastmesh.dev/api?x=1#f",
+    "https://bazaar.fastmesh.dev?",
+    "https://bazaar.fastmesh.dev#",
   ]) {
     assert.throws(() => sdk.validateBaseUrl(badUrl), sdk.X402ValidationError);
   }
@@ -704,7 +704,7 @@ test("04. Coroner H-02/H-03/M-01/M-02/M-03/L-01 regressions", async () => {
       sdk.selectVerifiedRequirement(chNoRes, {
         maxPriceMicros: 5000,
         pinPolicy: sdk.createPinPolicy(),
-        expectedResource: "https://store-v2.206.189.67.53.sslip.io/use/card_a",
+        expectedResource: "https://bazaar.fastmesh.dev/use/card_a",
       }),
     sdk.X402SecurityError,
   );
