@@ -1340,6 +1340,7 @@ class X402BazaarClient:
         self.session_spent_micros = 0
         self.session_reserved_micros = 0
         self._accounted_idem_keys: dict[str, int] = {}
+        self._unknown_locks: dict[str, int] = {}
         self._paid_idem_keys: set[str] = set()
         self.pin_policy = pin_policy or X402PinPolicy()
         self.allow_auto_pay = bool(allow_auto_pay)
@@ -1595,8 +1596,27 @@ class X402BazaarClient:
                     if isinstance(obj.get("receipt"), dict)
                     else (obj["run"] if isinstance(obj.get("run"), dict) else obj)
                 )
+                rec_run_id = str(rec_node.get("run_id") or "").strip()
+                if rec_run_id and rec_run_id != rid:
+                    raise X402SecurityError(
+                        f"receipt run_id mismatch: expected {rid}, got {rec_run_id}",
+                        code="receipt_run_id_mismatch",
+                    )
+                rec_idem = str(rec_node.get("idem_key") or "").strip()
+                if rec_idem and rec_idem != key:
+                    raise X402SecurityError(
+                        f"receipt idem_key mismatch: expected {key}, got {rec_idem}",
+                        code="receipt_idem_key_mismatch",
+                    )
                 outcome = str(rec_node.get("outcome") or rec_node.get("status") or "unknown").lower()
                 if outcome in ("ok", "fail"):
+                    has_rec_charge, rec_charge = _extract_nonneg_micros(
+                        rec_node, ("charged_micros", "paid_micros"), default=0
+                    )
+                    self._settle_reconciled_unknown_lock(
+                        idem_key=key,
+                        charged_micros=rec_charge if has_rec_charge else 0,
+                    )
                     return ReconcileResult(
                         run_id=rid,
                         idem_key=key,
@@ -1646,6 +1666,18 @@ class X402BazaarClient:
             self.session_reserved_micros += reserve_amt
             return effective_cap, reserve_amt
 
+    def _settle_reconciled_unknown_lock(self, *, idem_key: str, charged_micros: int) -> None:
+        """Release any prior unknown-outcome reservation lock for `idem_key` upon terminal reconciliation."""
+        with self._budget_lock:
+            if idem_key not in self._unknown_locks:
+                return
+            prior_lock = self._unknown_locks.pop(idem_key)
+            if self.session_budget_micros is not None and prior_lock > 0:
+                self.session_reserved_micros = max(0, self.session_reserved_micros - prior_lock)
+            if charged_micros > 0 and idem_key not in self._accounted_idem_keys:
+                self._accounted_idem_keys[idem_key] = charged_micros
+                self.session_spent_micros += charged_micros
+
     def _settle_session_budget(
         self,
         *,
@@ -1660,7 +1692,13 @@ class X402BazaarClient:
         with self._budget_lock:
             prior_accounted = self._accounted_idem_keys.get(idem_key)
             if self.session_budget_micros is None:
-                if outcome != "unknown" and charged_micros > 0 and prior_accounted is None:
+                if outcome == "unknown":
+                    if prior_accounted is None:
+                        lock_amt = max(charged_micros, signed_x402_amount)
+                        self._unknown_locks[idem_key] = max(self._unknown_locks.get(idem_key, 0), lock_amt)
+                    return prior_accounted
+                self._unknown_locks.pop(idem_key, None)
+                if charged_micros > 0 and prior_accounted is None:
                     self._accounted_idem_keys[idem_key] = charged_micros
                     self.session_spent_micros += charged_micros
                 return prior_accounted
@@ -1668,26 +1706,52 @@ class X402BazaarClient:
             # Release this call's in-flight reservation first
             self.session_reserved_micros = max(0, self.session_reserved_micros - reserved_amt)
             if outcome == "unknown":
-                # Keep unresolved exposure locked so follow-up calls cannot bypass session_budget_micros!
+                # Keep unresolved exposure locked per idem_key (idempotent across replays; never double-locked).
                 lock_amt = max(charged_micros, signed_x402_amount) if signed_x402_amount > 0 else max(charged_micros, reserved_amt)
                 if prior_accounted is None:
-                    self.session_reserved_micros += lock_amt
+                    prev_lock = self._unknown_locks.get(idem_key, 0)
+                    if lock_amt > prev_lock:
+                        self._unknown_locks[idem_key] = lock_amt
+                        self.session_reserved_micros += lock_amt - prev_lock
+                    elif idem_key not in self._unknown_locks:
+                        self._unknown_locks[idem_key] = prev_lock
                 return prior_accounted
 
             # Settled terminal outcome (ok / fail / away / recipe):
+            # Release any prior unresolved unknown lock for this idem_key before debiting final charge.
+            prev_lock = self._unknown_locks.pop(idem_key, 0)
+            if prev_lock > 0:
+                self.session_reserved_micros = max(0, self.session_reserved_micros - prev_lock)
             # NEVER trust server-asserted idempotent_replay unless THIS client already accounted idem_key!
             if charged_micros > 0 and prior_accounted is None:
                 self._accounted_idem_keys[idem_key] = charged_micros
                 self.session_spent_micros += charged_micros
             return prior_accounted
 
-    def _release_reservation(self, reserved_amt: int, *, lock_signed_amt: int = 0) -> None:
+    def _release_reservation(
+        self,
+        reserved_amt: int,
+        *,
+        idem_key: str = "",
+        lock_signed_amt: int = 0,
+    ) -> None:
         if self.session_budget_micros is None:
+            if idem_key and lock_signed_amt > 0:
+                with self._budget_lock:
+                    if idem_key not in self._accounted_idem_keys:
+                        self._unknown_locks[idem_key] = max(self._unknown_locks.get(idem_key, 0), lock_signed_amt)
             return
         with self._budget_lock:
             self.session_reserved_micros = max(0, self.session_reserved_micros - reserved_amt)
             if lock_signed_amt > 0:
-                self.session_reserved_micros += lock_signed_amt
+                if idem_key:
+                    if idem_key not in self._accounted_idem_keys:
+                        prev_lock = self._unknown_locks.get(idem_key, 0)
+                        if lock_signed_amt > prev_lock:
+                            self._unknown_locks[idem_key] = lock_signed_amt
+                            self.session_reserved_micros += lock_signed_amt - prev_lock
+                else:
+                    self.session_reserved_micros += lock_signed_amt
 
     def use_card(
         self,
@@ -1744,6 +1808,7 @@ class X402BazaarClient:
         paid_retry_used = False
         signed_x402_amount = 0
         signed_valid_before = 0
+        saw_unknown_exposure = 0
         transport_attempts = 0
         try:
             body: dict[str, Any] = {
@@ -1801,12 +1866,17 @@ class X402BazaarClient:
                 if status == 402:
                     challenge = parse_http_402_challenge(resp_hdrs, raw)
                     if challenge.protocol == "bazaar_native_402":
-                        if challenge.error_code == "exceeds_max_price_micros" and challenge.card_price_micros is not None:
+                        if (
+                            challenge.error_code
+                            in ("exceeds_max_price_micros", "exceeds_max_cost_micros", "stale_price", "price_changed")
+                            and challenge.card_price_micros is not None
+                        ):
                             raise BudgetCapExceededError(
                                 challenge.message,
                                 required_micros=challenge.card_price_micros,
                                 max_price_micros=effective_cap,
                                 challenge=challenge,
+                                code=challenge.error_code,
                             )
                         raise PaymentRequiredError(challenge.message, challenge=challenge, code=challenge.error_code)
 
@@ -1829,6 +1899,24 @@ class X402BazaarClient:
                                 challenge=challenge,
                                 code="duplicate_payment_blocked",
                             )
+                        if self.session_budget_micros is not None and req_entry.amount_micros > reserved_amt:
+                            delta = req_entry.amount_micros - reserved_amt
+                            available = max(
+                                0,
+                                self.session_budget_micros - self.session_spent_micros - self.session_reserved_micros,
+                            )
+                            if delta > available:
+                                raise BudgetCapExceededError(
+                                    f"Live x402 amount ({req_entry.amount_micros} micros) exceeds remaining session budget "
+                                    f"({reserved_amt + available} micros) after stale price estimate ({reserved_amt} micros); "
+                                    "aborted before signing",
+                                    required_micros=req_entry.amount_micros,
+                                    max_price_micros=reserved_amt + available,
+                                    challenge=challenge,
+                                    code="exceeds_session_budget_stale_price",
+                                )
+                            self.session_reserved_micros += delta
+                            reserved_amt += delta
                         # Mark paid atomically before signing
                         self._paid_idem_keys.add(stable_idem)
 
@@ -1883,6 +1971,9 @@ class X402BazaarClient:
 
                 # CRITICAL RULE: on outcome == "unknown", NEVER re-send POST /use; reconcile via GET /receipt/{run_id}
                 if outcome == "unknown" and reconcile_unknown and run_id:
+                    saw_unknown_exposure = (
+                        max(charged, signed_x402_amount) if signed_x402_amount > 0 else max(charged, reserved_amt)
+                    )
                     rec = self.reconcile_receipt(
                         run_id,
                         idem_key=stable_idem,
@@ -1942,8 +2033,9 @@ class X402BazaarClient:
                 )
         finally:
             if not settled_ledger:
-                # If a signed x402 authorization was already transmitted before error, keep its amount locked!
-                self._release_reservation(reserved_amt, lock_signed_amt=signed_x402_amount if paid_retry_used else 0)
+                # If a signed x402 authorization or unknown outcome already occurred before error, keep exposure locked!
+                lock_amt = max(signed_x402_amount if paid_retry_used else 0, saw_unknown_exposure)
+                self._release_reservation(reserved_amt, idem_key=stable_idem, lock_signed_amt=lock_amt)
 
 
 __all__ = [

@@ -373,7 +373,7 @@ def _extract_tool_error_meta(reply: Any) -> dict[str, Any]:
         return meta
     meta["is_err"] = True
     sc = result.get("structuredContent")
-    if not isinstance(sc, dict):
+    if not isinstance(sc, dict) or not sc:
         for block in result.get("content") or []:
             if isinstance(block, dict) and isinstance(block.get("text"), str):
                 try:
@@ -386,22 +386,30 @@ def _extract_tool_error_meta(reply: Any) -> dict[str, Any]:
     if not isinstance(sc, dict):
         return meta
 
+    nested_rec = (
+        sc.get("receipt")
+        if isinstance(sc.get("receipt"), dict)
+        else (sc.get("run") if isinstance(sc.get("run"), dict) else None)
+    )
     meta["code"] = str(sc.get("code") or "").strip().lower()
     try:
         meta["http_status"] = int(sc.get("http_status") or 0)
     except (TypeError, ValueError):
         meta["http_status"] = 0
-    meta["run_id"] = str(sc.get("run_id") or "").strip()
-    meta["outcome"] = str(sc.get("outcome") or "").strip().lower()
-    meta["status"] = str(sc.get("status") or "").strip().lower()
+    meta["run_id"] = str(sc.get("run_id") or (nested_rec.get("run_id") if nested_rec else "") or "").strip()
+    meta["outcome"] = str(sc.get("outcome") or (nested_rec.get("outcome") if nested_rec else "") or "").strip().lower()
+    meta["status"] = str(sc.get("status") or (nested_rec.get("status") if nested_rec else "") or "").strip().lower()
     meta["error"] = str(sc.get("error") or "").strip().lower()
     meta["aborted_before_invoke"] = bool(sc.get("aborted_before_invoke"))
     meta["has_reconciliation_warning"] = bool(sc.get("reconciliation_warning"))
 
-    for amt_field in ("charged_micros", "paid_micros", "spend_micros"):
-        raw_amt = sc.get(amt_field)
-        if isinstance(raw_amt, (int, float)) and not isinstance(raw_amt, bool) and raw_amt > meta["charged_micros"]:
-            meta["charged_micros"] = int(raw_amt)
+    for source_obj in (sc, nested_rec):
+        if not isinstance(source_obj, dict):
+            continue
+        for amt_field in ("charged_micros", "paid_micros", "spend_micros"):
+            raw_amt = source_obj.get(amt_field)
+            if isinstance(raw_amt, (int, float)) and not isinstance(raw_amt, bool) and raw_amt > meta["charged_micros"]:
+                meta["charged_micros"] = int(raw_amt)
     return meta
 
 
@@ -427,8 +435,19 @@ def _should_retry_with_fallback_token(replies: list[Any]) -> bool:
     http_status = meta["http_status"]
     err_txt = meta["error"]
 
-    if code in (
+    if http_status == 402 or code in (
         "exceeds_max_price_micros",
+        "exceeds_max_cost_micros",
+        "payment_required",
+        "stale_price",
+        "price_changed",
+        "insufficient_balance",
+        "budget_exceeded",
+        "daily_limit_exceeded",
+        "per_call_limit_exceeded",
+        "unknown_outcome",
+        "reconcile_required",
+        "execution_timeout",
         "bad_request",
         "conflict",
         "self_deadlock_hand_id",
@@ -436,8 +455,19 @@ def _should_retry_with_fallback_token(replies: list[Any]) -> bool:
     ):
         return False
 
-    # Never bypass wallet balance or per-call/daily spending guardrails by failing over to another key.
-    if "balance_micros" in err_txt or "limit_micros" in err_txt:
+    # Never bypass wallet balance, stale-price, unknown-outcome, or spend guardrails by failing over to another key.
+    if any(
+        needle in err_txt
+        for needle in (
+            "balance_micros",
+            "limit_micros",
+            "insufficient balance",
+            "max_price_micros",
+            "max_cost_micros",
+            "stale price",
+            "outcome=unknown",
+        )
+    ):
         return False
 
     if http_status in (401, 403, 404):
@@ -701,7 +731,8 @@ class BridgeState:
             if has_more and _should_retry_with_fallback_token(replies):
                 continue
 
-            if idx > 0 and tok and not needs_seller and not _should_retry_with_fallback_token(replies):
+            is_rpc_error = bool(replies and isinstance(replies[0], dict) and "error" in replies[0])
+            if idx > 0 and tok and not needs_seller and not is_rpc_error and not _should_retry_with_fallback_token(replies):
                 # Promote working keyring fallback token so subsequent calls succeed on first attempt.
                 self._preferred_token = tok
                 return replies

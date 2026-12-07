@@ -44,6 +44,12 @@ const IDEM_KEY_RE = /^[A-Za-z0-9._:-]{8,128}$/;
 const CARD_ID_RE = /^[A-Za-z0-9._:@/-]{1,160}$/;
 const RUN_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
 const STRICT_B64_CHARS_RE = /^[A-Za-z0-9+/_-]+={0,2}$/;
+const SECURITY_SINGLETON_B64_HEADERS = new Set([
+  "payment-required",
+  "x-payment-required",
+  "payment-response",
+  "x-payment-response",
+]);
 
 const SECRET_PATTERNS: readonly RegExp[] = [
   /\bsk2_[A-Za-z0-9._-]+\b/g,
@@ -1464,6 +1470,7 @@ export class X402BazaarClient {
   readonly userAgent: string;
   readonly #paidIdemKeys = new Set<string>();
   readonly #accountedIdemKeys = new Map<string, number>();
+  readonly #unknownLocks = new Map<string, number>();
 
   constructor(opts: X402ClientOptions = {}) {
     this.baseUrl = validateBaseUrl(opts.baseUrl ?? DEFAULT_BASE_URL);
@@ -1582,6 +1589,26 @@ export class X402BazaarClient {
       const raw = Buffer.concat(chunks);
       const respHdrs: Record<string, string> = {};
       resp.headers.forEach((v, k) => {
+        const lk = k.toLowerCase();
+        if (SECURITY_SINGLETON_B64_HEADERS.has(lk)) {
+          const trimmed = v.trim();
+          if (trimmed && !trimmed.startsWith("{") && trimmed.includes(",")) {
+            throw new X402SecurityError(
+              `duplicate security header ${k} detected in HTTP response`,
+              "duplicate_security_header",
+            );
+          }
+          if (trimmed.startsWith("{") && trimmed.includes("},")) {
+            try {
+              safeJsonParse(trimmed);
+            } catch {
+              throw new X402SecurityError(
+                `duplicate security header ${k} detected in HTTP response`,
+                "duplicate_security_header",
+              );
+            }
+          }
+        }
         respHdrs[k] = v;
       });
       return { status: resp.status, headers: respHdrs, raw, sha256: sha256Hex(raw) };
@@ -1769,8 +1796,24 @@ export class X402BazaarClient {
             : obj["run"] && typeof obj["run"] === "object" && !Array.isArray(obj["run"])
               ? (obj["run"] as Record<string, unknown>)
               : obj;
+        const recRunId = String(recNode["run_id"] ?? "").trim();
+        if (recRunId && recRunId !== rid) {
+          throw new X402SecurityError(
+            `receipt run_id mismatch: expected ${rid}, got ${recRunId}`,
+            "receipt_run_id_mismatch",
+          );
+        }
+        const recIdem = String(recNode["idem_key"] ?? "").trim();
+        if (recIdem && recIdem !== key) {
+          throw new X402SecurityError(
+            `receipt idem_key mismatch: expected ${key}, got ${recIdem}`,
+            "receipt_idem_key_mismatch",
+          );
+        }
         const outcome = String(recNode["outcome"] ?? recNode["status"] ?? "unknown").toLowerCase();
         if (outcome === "ok" || outcome === "fail") {
+          const recCharge = extractNonNegMicros(recNode, ["charged_micros", "paid_micros"], 0);
+          this.#settleReconciledUnknownLock(key, recCharge.present ? recCharge.value : 0);
           return {
             runId: rid,
             idemKey: key,
@@ -1828,6 +1871,19 @@ export class X402BazaarClient {
     return { effectiveCap, reservedAmt };
   }
 
+  #settleReconciledUnknownLock(idemKey: string, chargedMicros: number): void {
+    if (!this.#unknownLocks.has(idemKey)) return;
+    const priorLock = this.#unknownLocks.get(idemKey) ?? 0;
+    this.#unknownLocks.delete(idemKey);
+    if (this.sessionBudgetMicros !== null && priorLock > 0) {
+      this.sessionReservedMicros = Math.max(0, this.sessionReservedMicros - priorLock);
+    }
+    if (chargedMicros > 0 && !this.#accountedIdemKeys.has(idemKey)) {
+      this.#accountedIdemKeys.set(idemKey, chargedMicros);
+      this.sessionSpentMicros += chargedMicros;
+    }
+  }
+
   #settleSessionBudget(params: {
     idemKey: string;
     reservedAmt: number;
@@ -1838,7 +1894,16 @@ export class X402BazaarClient {
     const { idemKey, reservedAmt, outcome, chargedMicros, signedX402Amount } = params;
     const priorAccounted = this.#accountedIdemKeys.get(idemKey) ?? null;
     if (this.sessionBudgetMicros === null) {
-      if (outcome !== "unknown" && chargedMicros > 0 && priorAccounted === null) {
+      if (outcome === "unknown") {
+        if (priorAccounted === null) {
+          const lockAmt = Math.max(chargedMicros, signedX402Amount);
+          const prev = this.#unknownLocks.get(idemKey) ?? 0;
+          this.#unknownLocks.set(idemKey, Math.max(prev, lockAmt));
+        }
+        return priorAccounted;
+      }
+      this.#unknownLocks.delete(idemKey);
+      if (chargedMicros > 0 && priorAccounted === null) {
         this.#accountedIdemKeys.set(idemKey, chargedMicros);
         this.sessionSpentMicros += chargedMicros;
       }
@@ -1849,10 +1914,21 @@ export class X402BazaarClient {
       const lockAmt =
         signedX402Amount > 0 ? Math.max(chargedMicros, signedX402Amount) : Math.max(chargedMicros, reservedAmt);
       if (priorAccounted === null) {
-        this.sessionReservedMicros += lockAmt;
+        const prevLock = this.#unknownLocks.get(idemKey) ?? 0;
+        if (lockAmt > prevLock) {
+          this.#unknownLocks.set(idemKey, lockAmt);
+          this.sessionReservedMicros += lockAmt - prevLock;
+        } else if (!this.#unknownLocks.has(idemKey)) {
+          this.#unknownLocks.set(idemKey, prevLock);
+        }
       }
       return priorAccounted;
     }
+    const prevLock = this.#unknownLocks.get(idemKey) ?? 0;
+    if (prevLock > 0) {
+      this.sessionReservedMicros = Math.max(0, this.sessionReservedMicros - prevLock);
+    }
+    this.#unknownLocks.delete(idemKey);
     // NEVER trust server-asserted idempotent_replay unless THIS client already accounted idemKey!
     if (chargedMicros > 0 && priorAccounted === null) {
       this.#accountedIdemKeys.set(idemKey, chargedMicros);
@@ -1861,11 +1937,27 @@ export class X402BazaarClient {
     return priorAccounted;
   }
 
-  #releaseReservation(reservedAmt: number, lockSignedAmt = 0): void {
-    if (this.sessionBudgetMicros === null) return;
+  #releaseReservation(reservedAmt: number, lockSignedAmt = 0, idemKey = ""): void {
+    if (this.sessionBudgetMicros === null) {
+      if (idemKey && lockSignedAmt > 0 && !this.#accountedIdemKeys.has(idemKey)) {
+        const prev = this.#unknownLocks.get(idemKey) ?? 0;
+        this.#unknownLocks.set(idemKey, Math.max(prev, lockSignedAmt));
+      }
+      return;
+    }
     this.sessionReservedMicros = Math.max(0, this.sessionReservedMicros - reservedAmt);
     if (lockSignedAmt > 0) {
-      this.sessionReservedMicros += lockSignedAmt;
+      if (idemKey) {
+        if (!this.#accountedIdemKeys.has(idemKey)) {
+          const prevLock = this.#unknownLocks.get(idemKey) ?? 0;
+          if (lockSignedAmt > prevLock) {
+            this.#unknownLocks.set(idemKey, lockSignedAmt);
+            this.sessionReservedMicros += lockSignedAmt - prevLock;
+          }
+        }
+      } else {
+        this.sessionReservedMicros += lockSignedAmt;
+      }
     }
   }
 
@@ -1901,10 +1993,13 @@ export class X402BazaarClient {
     const expectedResource = `${this.baseUrl}${path}`;
 
     // Synchronous reservation BEFORE any await (immediately guarded by try/finally)
-    const { effectiveCap, reservedAmt } = this.#reserveSessionBudget(cap, knownPrice);
+    const reservation = this.#reserveSessionBudget(cap, knownPrice);
+    const effectiveCap = reservation.effectiveCap;
+    let reservedAmt = reservation.reservedAmt;
     let paidRetryUsed = false;
     let signedX402Amount = 0;
     let signedValidBefore = 0;
+    let sawUnknownExposure = 0;
     let transportAttempts = 0;
     let settledLedger = false;
 
@@ -1966,11 +2061,18 @@ export class X402BazaarClient {
         if (resp.status === 402) {
           const challenge = parseHttp402Challenge(resp.headers, resp.raw);
           if (challenge.protocol === "bazaar_native_402") {
-            if (challenge.errorCode === "exceeds_max_price_micros" && challenge.cardPriceMicros !== null) {
+            if (
+              (challenge.errorCode === "exceeds_max_price_micros" ||
+                challenge.errorCode === "exceeds_max_cost_micros" ||
+                challenge.errorCode === "stale_price" ||
+                challenge.errorCode === "price_changed") &&
+              challenge.cardPriceMicros !== null
+            ) {
               throw new BudgetCapExceededError(challenge.message, {
                 requiredMicros: challenge.cardPriceMicros,
                 maxPriceMicros: effectiveCap,
                 challenge,
+                code: challenge.errorCode,
               });
             }
             throw new PaymentRequiredError(challenge.message, challenge, challenge.errorCode);
@@ -1993,6 +2095,23 @@ export class X402BazaarClient {
               challenge,
               "duplicate_payment_blocked",
             );
+          }
+          if (this.sessionBudgetMicros !== null && reqEntry.amountMicros > reservedAmt) {
+            const delta = reqEntry.amountMicros - reservedAmt;
+            const available = Math.max(0, this.sessionBudgetMicros - this.sessionSpentMicros - this.sessionReservedMicros);
+            if (delta > available) {
+              throw new BudgetCapExceededError(
+                `Live x402 amount (${reqEntry.amountMicros} micros) exceeds remaining session budget (${reservedAmt + available} micros) after stale price estimate (${reservedAmt} micros); aborted before signing`,
+                {
+                  requiredMicros: reqEntry.amountMicros,
+                  maxPriceMicros: reservedAmt + available,
+                  challenge,
+                  code: "exceeds_session_budget_stale_price",
+                },
+              );
+            }
+            this.sessionReservedMicros += delta;
+            reservedAmt += delta;
           }
           this.#paidIdemKeys.add(stableIdem);
           let built: Awaited<ReturnType<typeof buildX402PaymentHeader>>;
@@ -2050,6 +2169,8 @@ export class X402BazaarClient {
 
         // CRITICAL RULE: on outcome === "unknown", NEVER re-send POST /use; reconcile via GET /receipt/{runId}
         if (outcome === "unknown" && (opts.reconcileUnknown ?? true) && runId) {
+          sawUnknownExposure =
+            signedX402Amount > 0 ? Math.max(charged, signedX402Amount) : Math.max(charged, reservedAmt);
           const rec = await this.reconcileReceipt(runId, {
             idemKey: stableIdem,
             maxPolls: reconcilePolls,
@@ -2104,7 +2225,8 @@ export class X402BazaarClient {
       }
     } finally {
       if (!settledLedger) {
-        this.#releaseReservation(reservedAmt, paidRetryUsed ? signedX402Amount : 0);
+        const lockAmt = Math.max(paidRetryUsed ? signedX402Amount : 0, sawUnknownExposure);
+        this.#releaseReservation(reservedAmt, lockAmt, stableIdem);
       }
     }
   }

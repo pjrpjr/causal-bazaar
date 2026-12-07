@@ -580,6 +580,17 @@ class HttpUpstreamAdapter(EdgeAdapter):
             out_err = err_parsed if isinstance(err_parsed, dict) else {"error": err_parsed}
             out_err.setdefault("ok", False)
             out_err.setdefault("http_status", err.code)
+            if str(out_err.get("outcome") or "").strip().lower() == "unknown":
+                return ExecutionResult(
+                    outcome="unknown",
+                    output=out_err,
+                    did=str(out_err.get("did") or f"upstream HTTP {self.method} {err.code} reported outcome=unknown"),
+                    pitfall_note=str(
+                        out_err.get("pitfall_note") or out_err.get("error") or f"http_upstream {err.code} unknown"
+                    )[:240],
+                    spend_micros=_extract_spend_micros(out_err),
+                    paid_micros=0,
+                )
             return ExecutionResult(
                 outcome="fail",
                 output=out_err,
@@ -614,7 +625,21 @@ class HttpUpstreamAdapter(EdgeAdapter):
 
         if isinstance(parsed_json, dict):
             spend_m = _extract_spend_micros(parsed_json, header_fallback=hdr_spend)
-            if parsed_json.get("outcome") == "fail" or parsed_json.get("ok") is False:
+            raw_outcome = str(parsed_json.get("outcome") or "").strip().lower()
+            if raw_outcome == "unknown":
+                return ExecutionResult(
+                    outcome="unknown",
+                    output=parsed_json,
+                    did=str(parsed_json.get("did") or f"upstream HTTP {status} reported outcome=unknown"),
+                    pitfall_note=str(
+                        parsed_json.get("pitfall_note")
+                        or parsed_json.get("error")
+                        or "outcome=unknown; reconcile via receipt"
+                    )[:240],
+                    spend_micros=spend_m,
+                    paid_micros=0,
+                )
+            if raw_outcome == "fail" or parsed_json.get("ok") is False:
                 return ExecutionResult(
                     outcome="fail",
                     output=parsed_json,
@@ -788,6 +813,19 @@ class CommandAdapter(EdgeAdapter):
                 except ValueError:
                     err_payload["stdout"] = stdout_text.rstrip("\r\n")[:4000]
             err_payload.setdefault("error", stderr_text[:400] or f"command exited with code {rc}")
+            if str(err_payload.get("outcome") or "").strip().lower() == "unknown":
+                return ExecutionResult(
+                    outcome="unknown",
+                    output=err_payload,
+                    did=str(err_payload.get("did") or f"command exited {rc} with outcome=unknown"),
+                    pitfall_note=str(
+                        err_payload.get("pitfall_note")
+                        or err_payload.get("error")
+                        or f"exit code {rc} unknown"
+                    )[:240],
+                    spend_micros=_extract_spend_micros(err_payload),
+                    paid_micros=0,
+                )
             return ExecutionResult(
                 outcome="fail",
                 output=err_payload,
@@ -810,7 +848,21 @@ class CommandAdapter(EdgeAdapter):
 
         if isinstance(parsed, dict):
             spend_m = _extract_spend_micros(parsed)
-            if parsed.get("outcome") == "fail" or parsed.get("ok") is False:
+            raw_outcome = str(parsed.get("outcome") or "").strip().lower()
+            if raw_outcome == "unknown":
+                return ExecutionResult(
+                    outcome="unknown",
+                    output=parsed,
+                    did=str(parsed.get("did") or "command returned outcome=unknown"),
+                    pitfall_note=str(
+                        parsed.get("pitfall_note")
+                        or parsed.get("error")
+                        or "outcome=unknown; reconcile via receipt"
+                    )[:240],
+                    spend_micros=spend_m,
+                    paid_micros=0,
+                )
+            if raw_outcome == "fail" or parsed.get("ok") is False:
                 return ExecutionResult(
                     outcome="fail",
                     output=parsed,
@@ -936,7 +988,21 @@ class PythonTargetAdapter(EdgeAdapter):
             return res
         if isinstance(res, dict):
             spend_m = _extract_spend_micros(res)
-            if res.get("outcome") == "fail" or res.get("ok") is False:
+            raw_outcome = str(res.get("outcome") or "").strip().lower()
+            if raw_outcome == "unknown":
+                return ExecutionResult(
+                    outcome="unknown",
+                    output=res,
+                    did=str(res.get("did") or f"{self.target_label} returned outcome=unknown"),
+                    pitfall_note=str(
+                        res.get("pitfall_note")
+                        or res.get("error")
+                        or "outcome=unknown; reconcile via receipt"
+                    )[:240],
+                    spend_micros=spend_m,
+                    paid_micros=0,
+                )
+            if raw_outcome == "fail" or res.get("ok") is False:
                 return ExecutionResult(
                     outcome="fail",
                     output=res,
@@ -1161,7 +1227,7 @@ class McpStdioAdapter(EdgeAdapter):
         is_err = bool(res.get("isError", False))
         parsed_payload: dict[str, Any] | None = None
 
-        if isinstance(res.get("structuredContent"), dict):
+        if isinstance(res.get("structuredContent"), dict) and res["structuredContent"]:
             parsed_payload = dict(res["structuredContent"])
         elif isinstance(res.get("content"), list):
             texts = [
@@ -1185,7 +1251,26 @@ class McpStdioAdapter(EdgeAdapter):
         else:
             parsed_payload = dict(res)
 
-        if is_err or parsed_payload.get("outcome") == "fail" or parsed_payload.get("ok") is False:
+        raw_outcome = str(parsed_payload.get("outcome") or "").strip().lower()
+        if raw_outcome == "unknown":
+            out_unk = dict(parsed_payload)
+            out_unk.setdefault("mcp_tool", self.tool_name)
+            note = str(
+                out_unk.get("pitfall_note")
+                or out_unk.get("error")
+                or out_unk.get("text")
+                or "outcome=unknown; reconcile via receipt"
+            )
+            return ExecutionResult(
+                outcome="unknown",
+                output=out_unk,
+                did=str(out_unk.get("did") or f"MCP tools/call {self.tool_name} reported outcome=unknown"),
+                pitfall_note=note[:240],
+                spend_micros=_extract_spend_micros(parsed_payload),
+                paid_micros=0,
+            )
+
+        if is_err or raw_outcome == "fail" or parsed_payload.get("ok") is False:
             out_fail = dict(parsed_payload)
             out_fail.setdefault("ok", False)
             out_fail.setdefault("mcp_tool", self.tool_name)
@@ -1702,6 +1787,7 @@ class EdgeHandBridge:
         self._prev_sigterm: Any = None
         self._signals_installed = False
         self._fulfilled_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._inflight_events: dict[str, threading.Event] = {}
         self._card_price_cache: dict[str, int] = {}
 
     @property
@@ -2016,7 +2102,9 @@ class EdgeHandBridge:
             "did": clean_did,
             "pitfall_note": clean_note,
         }
-        if exec_res.paid_micros is not None:
+        if outcome == "unknown":
+            payload["paid_micros"] = 0
+        elif exec_res.paid_micros is not None:
             price_cap = (
                 max(0, int(price_micros))
                 if price_micros is not None
@@ -2039,39 +2127,70 @@ class EdgeHandBridge:
             return {"ok": False, "error": "missing run_id"}
 
         active_spec, active_adapter = self._resolve_hand_target(event)
-        with self._state_lock:
-            cached_body = self._fulfilled_cache.get(run_id)
+        inflight_waiter: threading.Event | None = None
+        owns_inflight = False
+        while True:
+            with self._state_lock:
+                cached_body = self._fulfilled_cache.get(run_id)
+                if cached_body is not None:
+                    self._fulfilled_cache.move_to_end(run_id)
+                    break
+                inflight_waiter = self._inflight_events.get(run_id)
+                if inflight_waiter is None:
+                    inflight_waiter = threading.Event()
+                    self._inflight_events[run_id] = inflight_waiter
+                    owns_inflight = True
+                    break
+            inflight_waiter.wait(timeout=30.0)
         if cached_body is not None:
             fulfill_body = cached_body
         else:
-            raw_inputs = event.get("input")
-            inputs = dict(raw_inputs) if isinstance(raw_inputs, dict) else {}
-            max_cost_micros = int(event.get("max_cost_micros") or 0)
             try:
-                exec_res = active_adapter.execute(inputs, event)
-            except Exception as exc:
-                exec_res = ExecutionResult(
-                    outcome="fail",
-                    output={"ok": False, "error": f"{type(exc).__name__}: {exc}"},
-                    did=f"unhandled adapter error: {type(exc).__name__}",
-                    pitfall_note=f"{type(exc).__name__}: {exc}"[:240],
+                raw_inputs = event.get("input")
+                inputs = dict(raw_inputs) if isinstance(raw_inputs, dict) else {}
+                parsed_caps = [
+                    c
+                    for c in (
+                        _parse_opt_nonneg_int(event.get("max_cost_micros")),
+                        _parse_opt_nonneg_int(event.get("max_price_micros")),
+                    )
+                    if c is not None
+                ]
+                event_cap: int | None = min(parsed_caps) if parsed_caps else None
+                max_cost_micros = event_cap if event_cap is not None else 0
+                try:
+                    exec_res = active_adapter.execute(inputs, event)
+                except Exception as exc:
+                    exec_res = ExecutionResult(
+                        outcome="fail",
+                        output={"ok": False, "error": f"{type(exc).__name__}: {exc}"},
+                        did=f"unhandled adapter error: {type(exc).__name__}",
+                        pitfall_note=f"{type(exc).__name__}: {exc}"[:240],
+                    )
+                price_cap: int | None = None
+                if exec_res.paid_micros is not None:
+                    ev_card_id = str(event.get("card_id") or active_spec.card_id or "").strip()
+                    price_cap = self._resolve_price_cap(ev_card_id, max_cost_micros, active_spec=active_spec)
+                    if event_cap is not None:
+                        price_cap = min(price_cap, event_cap)
+                fulfill_body = self._build_safe_fulfill_payload(
+                    run_id,
+                    exec_res,
+                    max_cost_micros,
+                    price_micros=price_cap,
+                    active_spec=active_spec,
+                    active_adapter=active_adapter,
                 )
-            price_cap: int | None = None
-            if exec_res.paid_micros is not None:
-                ev_card_id = str(event.get("card_id") or active_spec.card_id or "").strip()
-                price_cap = self._resolve_price_cap(ev_card_id, max_cost_micros, active_spec=active_spec)
-            fulfill_body = self._build_safe_fulfill_payload(
-                run_id,
-                exec_res,
-                max_cost_micros,
-                price_micros=price_cap,
-                active_spec=active_spec,
-                active_adapter=active_adapter,
-            )
-            with self._state_lock:
-                self._fulfilled_cache[run_id] = fulfill_body
-                while len(self._fulfilled_cache) > 512:
-                    self._fulfilled_cache.popitem(last=False)
+                with self._state_lock:
+                    self._fulfilled_cache[run_id] = fulfill_body
+                    while len(self._fulfilled_cache) > 512:
+                        self._fulfilled_cache.popitem(last=False)
+            finally:
+                if owns_inflight and inflight_waiter is not None:
+                    with self._state_lock:
+                        if self._inflight_events.get(run_id) is inflight_waiter:
+                            self._inflight_events.pop(run_id, None)
+                    inflight_waiter.set()
 
         fst = 0
         fres: dict[str, Any] = {"ok": False}

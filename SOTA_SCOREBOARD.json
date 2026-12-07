@@ -1,0 +1,28 @@
+{
+  "mission_id": "MAINLINE-M01-CAUSAL-BAZAAR-X402",
+  "repo_url": "https://github.com/pjrpjr/causal-bazaar.git",
+  "updated_utc": "2026-12-07T06:34:45Z",
+  "model": "Gemini 4 Neon (XHigh)",
+  "tests_passed": 23,
+  "tests_total": 23,
+  "external_receipts_sha256": {
+    "https://store-v2.206.189.67.53.sslip.io/x402/info": "f6e541c31f660d47c62e448674bd4c97d0f87190e1f33e92842fe0ea864b5182"
+  },
+  "measured_metrics": {
+    "python_tests_passed": 17,
+    "python_tests_total": 17,
+    "node_tests_passed": 6,
+    "node_tests_total": 6,
+    "tests_skipped": 0,
+    "third_party_dependencies": 0,
+    "live_x402_info_http_status": 200,
+    "live_x402_info_readiness": "ready",
+    "live_x402_chain_id": 8453,
+    "live_x402_python_node_sha256_match": true,
+    "live_forensic_oracles_online": 16,
+    "live_mcp_meta_tools_count": 5,
+    "live_mcp_tools_payload_bytes": 4050
+  },
+  "verdict": "PASS_VERIFIED",
+  "next_wave_action": "Open PR from cloud/mainline-m01-causal-bazaar-x402 into pjrpjr/causal-bazaar main; add GitHub Actions CI running both Python (-W error::ResourceWarning) and Node (--test) conformance suites plus scheduled read-only live /x402/info SHA-256 drift alerts."
+}

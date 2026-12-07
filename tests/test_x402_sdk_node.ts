@@ -46,6 +46,8 @@ interface MockState {
   overchargeAmount: number | null;
   corruptCharged: unknown;
   slowDelayMs: number;
+  receiptOverrideRunId: string | null;
+  receiptOverrideIdemKey: string | null;
 }
 
 async function startMockServer(): Promise<{
@@ -76,6 +78,8 @@ async function startMockServer(): Promise<{
     overchargeAmount: null,
     corruptCharged: undefined,
     slowDelayMs: 0,
+    receiptOverrideRunId: null,
+    receiptOverrideIdemKey: null,
   };
   const reset = () => {
     state.mode = "ok";
@@ -99,6 +103,8 @@ async function startMockServer(): Promise<{
     state.overchargeAmount = null;
     state.corruptCharged = undefined;
     state.slowDelayMs = 0;
+    state.receiptOverrideRunId = null;
+    state.receiptOverrideIdemKey = null;
   };
 
   const server = http.createServer(async (req, res) => {
@@ -154,22 +160,25 @@ async function startMockServer(): Promise<{
         sendHtml(502, "<html><body>502 Bad Gateway</body></html>");
         return;
       }
+      const retRid = state.receiptOverrideRunId ?? rid;
+      const idemField = state.receiptOverrideIdemKey !== null ? { idem_key: state.receiptOverrideIdemKey } : {};
       if (state.persistUnknown || state.receiptCalls.length <= state.unknownPollsUntilOk) {
-        sendJson(200, { ok: true, receipt: { run_id: rid, outcome: "unknown", charged_micros: 0 } });
+        sendJson(200, { ok: true, receipt: { run_id: retRid, outcome: "unknown", charged_micros: 0, ...idemField } });
       } else if (state.reconcileToFailZero) {
         sendJson(200, {
           ok: true,
-          receipt: { run_id: rid, outcome: "fail", charged_micros: 0, paid_micros: 0 },
+          receipt: { run_id: retRid, outcome: "fail", charged_micros: 0, paid_micros: 0, ...idemField },
         });
       } else {
         sendJson(200, {
           ok: true,
           receipt: {
-            run_id: rid,
+            run_id: retRid,
             outcome: "ok",
             charged_micros: 3000,
             output: { reconciled_value: 42 },
             receipt_sig: "sig_node_reconciled",
+            ...idemField,
           },
         });
       }
@@ -710,4 +719,88 @@ test("05. SDK package manifests declare zero dependencies and zero local path le
   assert.match(pyproj, /dependencies\s*=\s*\[\]/);
   const tsSdkSrc = readFileSync(path.join(ROOT, "sdk", "typescript", "x402_bazaar_buyer.ts"), "utf8");
   assert.equal(/\/Users\/|\/root\//.test(tsSdkSrc), false);
+});
+
+test("06. Stale price concurrency top-up guard and spoofed receipt mismatch rejection", async () => {
+  const srv = await startMockServer();
+  const baseSigner = new sdk.OfflineTestSecp256k1Signer(Buffer.from("e20-ts-stale-price-seed-v1"), {
+    acknowledgeTestOnly: true,
+  });
+  let signCalls = 0;
+  const countingSigner: sdk.PaymentSigner = (td, digest) => {
+    signCalls += 1;
+    return baseSigner.sign(td, digest);
+  };
+  const noSleep = async () => {};
+  try {
+    // 1) Two concurrent calls underestimate stale price=2000 on 5000 cap; live x402 v2 price jumps to 3000
+    const client = new sdk.X402BazaarClient({
+      baseUrl: srv.baseUrl,
+      defaultMaxPriceMicros: 5000,
+      sessionBudgetMicros: 5000,
+      allowAutoPay: true,
+    });
+    srv.reset();
+    srv.state.mode = "x402_v2";
+    srv.state.challengeAmount = 3000;
+    srv.state.slowDelayMs = 60;
+    const settled = await Promise.allSettled([
+      client.useCard("sovereign_eu_ai_act_annex4_sealer", {}, {
+        maxPriceMicros: 5000,
+        knownCardPriceMicros: 2000,
+        idemKey: "ts_stale_conc_01",
+        signer: countingSigner,
+        payerAddress: baseSigner.address,
+      }),
+      client.useCard("sovereign_eu_ai_act_annex4_sealer", {}, {
+        maxPriceMicros: 5000,
+        knownCardPriceMicros: 2000,
+        idemKey: "ts_stale_conc_02",
+        signer: countingSigner,
+        payerAddress: baseSigner.address,
+      }),
+    ]);
+    const okList = settled.filter((s) => s.status === "fulfilled");
+    const errList = settled.filter((s) => s.status === "rejected") as PromiseRejectedResult[];
+    assert.equal(okList.length, 1);
+    assert.equal(errList.length, 1);
+    assert.ok(errList[0]!.reason instanceof sdk.BudgetCapExceededError);
+    assert.equal(errList[0]!.reason.code, "exceeds_session_budget_stale_price");
+    assert.equal(signCalls, 1);
+    assert.equal(client.sessionSpentMicros, 3000);
+    assert.equal(client.sessionReservedMicros, 0);
+
+    // 2) Spoofed receipt run_id and idem_key mismatch rejected fail-closed immediately
+    srv.reset();
+    srv.state.unknownPollsUntilOk = 0;
+    srv.state.receiptOverrideRunId = "r_attacker_other_run";
+    await assert.rejects(
+      () =>
+        client.reconcileReceipt("r_expected_ts_01", {
+          idemKey: "ts_spoof_rid_01",
+          maxPolls: 3,
+          baseDelayMs: 0,
+          sleepFn: noSleep,
+        }),
+      (e: any) => e instanceof sdk.X402SecurityError && e.code === "receipt_run_id_mismatch",
+    );
+    assert.equal(srv.state.receiptCalls.length, 1);
+
+    srv.reset();
+    srv.state.unknownPollsUntilOk = 0;
+    srv.state.receiptOverrideIdemKey = "wrong_other_idem_key";
+    await assert.rejects(
+      () =>
+        client.reconcileReceipt("r_expected_ts_02", {
+          idemKey: "ts_spoof_idem_01",
+          maxPolls: 3,
+          baseDelayMs: 0,
+          sleepFn: noSleep,
+        }),
+      (e: any) => e instanceof sdk.X402SecurityError && e.code === "receipt_idem_key_mismatch",
+    );
+    assert.equal(srv.state.receiptCalls.length, 1);
+  } finally {
+    await srv.close();
+  }
 });
