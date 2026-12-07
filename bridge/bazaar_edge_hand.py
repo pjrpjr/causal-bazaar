@@ -614,7 +614,21 @@ class HttpUpstreamAdapter(EdgeAdapter):
 
         if isinstance(parsed_json, dict):
             spend_m = _extract_spend_micros(parsed_json, header_fallback=hdr_spend)
-            if parsed_json.get("outcome") == "fail" or parsed_json.get("ok") is False:
+            raw_outcome = str(parsed_json.get("outcome") or "").strip().lower()
+            if raw_outcome == "unknown":
+                return ExecutionResult(
+                    outcome="unknown",
+                    output=parsed_json,
+                    did=str(parsed_json.get("did") or f"upstream HTTP {status} reported outcome=unknown"),
+                    pitfall_note=str(
+                        parsed_json.get("pitfall_note")
+                        or parsed_json.get("error")
+                        or "outcome=unknown; reconcile via receipt"
+                    )[:240],
+                    spend_micros=spend_m,
+                    paid_micros=0,
+                )
+            if raw_outcome == "fail" or parsed_json.get("ok") is False:
                 return ExecutionResult(
                     outcome="fail",
                     output=parsed_json,
@@ -810,7 +824,21 @@ class CommandAdapter(EdgeAdapter):
 
         if isinstance(parsed, dict):
             spend_m = _extract_spend_micros(parsed)
-            if parsed.get("outcome") == "fail" or parsed.get("ok") is False:
+            raw_outcome = str(parsed.get("outcome") or "").strip().lower()
+            if raw_outcome == "unknown":
+                return ExecutionResult(
+                    outcome="unknown",
+                    output=parsed,
+                    did=str(parsed.get("did") or "command returned outcome=unknown"),
+                    pitfall_note=str(
+                        parsed.get("pitfall_note")
+                        or parsed.get("error")
+                        or "outcome=unknown; reconcile via receipt"
+                    )[:240],
+                    spend_micros=spend_m,
+                    paid_micros=0,
+                )
+            if raw_outcome == "fail" or parsed.get("ok") is False:
                 return ExecutionResult(
                     outcome="fail",
                     output=parsed,
@@ -936,7 +964,21 @@ class PythonTargetAdapter(EdgeAdapter):
             return res
         if isinstance(res, dict):
             spend_m = _extract_spend_micros(res)
-            if res.get("outcome") == "fail" or res.get("ok") is False:
+            raw_outcome = str(res.get("outcome") or "").strip().lower()
+            if raw_outcome == "unknown":
+                return ExecutionResult(
+                    outcome="unknown",
+                    output=res,
+                    did=str(res.get("did") or f"{self.target_label} returned outcome=unknown"),
+                    pitfall_note=str(
+                        res.get("pitfall_note")
+                        or res.get("error")
+                        or "outcome=unknown; reconcile via receipt"
+                    )[:240],
+                    spend_micros=spend_m,
+                    paid_micros=0,
+                )
+            if raw_outcome == "fail" or res.get("ok") is False:
                 return ExecutionResult(
                     outcome="fail",
                     output=res,
@@ -1185,7 +1227,26 @@ class McpStdioAdapter(EdgeAdapter):
         else:
             parsed_payload = dict(res)
 
-        if is_err or parsed_payload.get("outcome") == "fail" or parsed_payload.get("ok") is False:
+        raw_outcome = str(parsed_payload.get("outcome") or "").strip().lower()
+        if raw_outcome == "unknown":
+            out_unk = dict(parsed_payload)
+            out_unk.setdefault("mcp_tool", self.tool_name)
+            note = str(
+                out_unk.get("pitfall_note")
+                or out_unk.get("error")
+                or out_unk.get("text")
+                or "outcome=unknown; reconcile via receipt"
+            )
+            return ExecutionResult(
+                outcome="unknown",
+                output=out_unk,
+                did=str(out_unk.get("did") or f"MCP tools/call {self.tool_name} reported outcome=unknown"),
+                pitfall_note=note[:240],
+                spend_micros=_extract_spend_micros(parsed_payload),
+                paid_micros=0,
+            )
+
+        if is_err or raw_outcome == "fail" or parsed_payload.get("ok") is False:
             out_fail = dict(parsed_payload)
             out_fail.setdefault("ok", False)
             out_fail.setdefault("mcp_tool", self.tool_name)
@@ -2041,12 +2102,15 @@ class EdgeHandBridge:
         active_spec, active_adapter = self._resolve_hand_target(event)
         with self._state_lock:
             cached_body = self._fulfilled_cache.get(run_id)
+            if cached_body is not None:
+                self._fulfilled_cache.move_to_end(run_id)
         if cached_body is not None:
             fulfill_body = cached_body
         else:
             raw_inputs = event.get("input")
             inputs = dict(raw_inputs) if isinstance(raw_inputs, dict) else {}
-            max_cost_micros = int(event.get("max_cost_micros") or 0)
+            raw_event_cap = event.get("max_cost_micros")
+            max_cost_micros = int(raw_event_cap or 0)
             try:
                 exec_res = active_adapter.execute(inputs, event)
             except Exception as exc:
@@ -2060,6 +2124,8 @@ class EdgeHandBridge:
             if exec_res.paid_micros is not None:
                 ev_card_id = str(event.get("card_id") or active_spec.card_id or "").strip()
                 price_cap = self._resolve_price_cap(ev_card_id, max_cost_micros, active_spec=active_spec)
+                if raw_event_cap is not None and not isinstance(raw_event_cap, bool):
+                    price_cap = min(price_cap, max(0, max_cost_micros))
             fulfill_body = self._build_safe_fulfill_payload(
                 run_id,
                 exec_res,

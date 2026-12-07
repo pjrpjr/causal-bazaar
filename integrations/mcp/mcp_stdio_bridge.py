@@ -373,7 +373,7 @@ def _extract_tool_error_meta(reply: Any) -> dict[str, Any]:
         return meta
     meta["is_err"] = True
     sc = result.get("structuredContent")
-    if not isinstance(sc, dict):
+    if not isinstance(sc, dict) or not sc:
         for block in result.get("content") or []:
             if isinstance(block, dict) and isinstance(block.get("text"), str):
                 try:
@@ -386,22 +386,30 @@ def _extract_tool_error_meta(reply: Any) -> dict[str, Any]:
     if not isinstance(sc, dict):
         return meta
 
+    nested_rec = (
+        sc.get("receipt")
+        if isinstance(sc.get("receipt"), dict)
+        else (sc.get("run") if isinstance(sc.get("run"), dict) else None)
+    )
     meta["code"] = str(sc.get("code") or "").strip().lower()
     try:
         meta["http_status"] = int(sc.get("http_status") or 0)
     except (TypeError, ValueError):
         meta["http_status"] = 0
-    meta["run_id"] = str(sc.get("run_id") or "").strip()
-    meta["outcome"] = str(sc.get("outcome") or "").strip().lower()
-    meta["status"] = str(sc.get("status") or "").strip().lower()
+    meta["run_id"] = str(sc.get("run_id") or (nested_rec.get("run_id") if nested_rec else "") or "").strip()
+    meta["outcome"] = str(sc.get("outcome") or (nested_rec.get("outcome") if nested_rec else "") or "").strip().lower()
+    meta["status"] = str(sc.get("status") or (nested_rec.get("status") if nested_rec else "") or "").strip().lower()
     meta["error"] = str(sc.get("error") or "").strip().lower()
     meta["aborted_before_invoke"] = bool(sc.get("aborted_before_invoke"))
     meta["has_reconciliation_warning"] = bool(sc.get("reconciliation_warning"))
 
-    for amt_field in ("charged_micros", "paid_micros", "spend_micros"):
-        raw_amt = sc.get(amt_field)
-        if isinstance(raw_amt, (int, float)) and not isinstance(raw_amt, bool) and raw_amt > meta["charged_micros"]:
-            meta["charged_micros"] = int(raw_amt)
+    for source_obj in (sc, nested_rec):
+        if not isinstance(source_obj, dict):
+            continue
+        for amt_field in ("charged_micros", "paid_micros", "spend_micros"):
+            raw_amt = source_obj.get(amt_field)
+            if isinstance(raw_amt, (int, float)) and not isinstance(raw_amt, bool) and raw_amt > meta["charged_micros"]:
+                meta["charged_micros"] = int(raw_amt)
     return meta
 
 
@@ -427,8 +435,12 @@ def _should_retry_with_fallback_token(replies: list[Any]) -> bool:
     http_status = meta["http_status"]
     err_txt = meta["error"]
 
-    if code in (
+    if http_status == 402 or code in (
         "exceeds_max_price_micros",
+        "exceeds_max_cost_micros",
+        "payment_required",
+        "stale_price",
+        "price_changed",
         "bad_request",
         "conflict",
         "self_deadlock_hand_id",

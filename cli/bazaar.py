@@ -1041,6 +1041,13 @@ def _cmd_use(args: argparse.Namespace) -> int:
             exit_code=1,
         )
 
+    if args.max_price_micros is not None and int(args.max_price_micros) < 0:
+        return _emit(
+            {"ok": False, "code": "invalid_budget_cap", "error": "--max-price-micros must be >= 0"},
+            secrets_to_scrub=scrub,
+            exit_code=2,
+        )
+
     if args.input_file:
         inputs_obj = json.loads(Path(args.input_file).expanduser().read_text(encoding="utf-8"))
     else:
@@ -1074,6 +1081,19 @@ def _cmd_use(args: argparse.Namespace) -> int:
     if args.trace_id:
         tool_args["trace_id"] = args.trace_id
 
+    def _can_retry_unauth(payload: Any) -> bool:
+        if not isinstance(payload, dict):
+            return False
+        if payload.get("run_id") or payload.get("aborted_before_invoke"):
+            return False
+        if str(payload.get("outcome") or "").strip().lower() in ("ok", "fail", "unknown"):
+            return False
+        for amt_k in ("charged_micros", "paid_micros", "spend_micros"):
+            raw_amt = payload.get(amt_k)
+            if isinstance(raw_amt, (int, float)) and not isinstance(raw_amt, bool) and raw_amt > 0:
+                return False
+        return True
+
     code, is_err, data = _call_mcp_tool(
         north,
         "bazaar_use",
@@ -1081,7 +1101,7 @@ def _cmd_use(args: argparse.Namespace) -> int:
         token=tok,
         timeout=http_wait_sec,
     )
-    if is_err and isinstance(data, dict) and data.get("code") == "unauthorized" and not data.get("run_id"):
+    if is_err and isinstance(data, dict) and data.get("code") == "unauthorized" and _can_retry_unauth(data):
         fb_tok = _keyring_disk_fallback_token(args, tok)
         if fb_tok:
             tok = fb_tok
@@ -1100,6 +1120,7 @@ def _cmd_use(args: argparse.Namespace) -> int:
     ):
         use_body: dict[str, Any] = {"input": effective_inputs, "idem_key": idem_key}
         if args.max_price_micros is not None:
+            use_body["max_price_micros"] = int(args.max_price_micros)
             use_body["max_cost_micros"] = int(args.max_price_micros)
         if eff_timeout_sec is not None:
             use_body["timeout_sec"] = eff_timeout_sec
@@ -1113,7 +1134,7 @@ def _cmd_use(args: argparse.Namespace) -> int:
             extra_headers={"Idempotency-Key": idem_key},
             timeout=http_wait_sec,
         )
-        if r_code == 401 and isinstance(r_data, dict) and not r_data.get("run_id"):
+        if r_code == 401 and _can_retry_unauth(r_data):
             fb_tok = _keyring_disk_fallback_token(args, tok)
             if fb_tok:
                 tok = fb_tok
@@ -1128,6 +1149,8 @@ def _cmd_use(args: argparse.Namespace) -> int:
         data = r_data if isinstance(r_data, dict) else {"ok": False, "data": r_data}
         is_err = r_code != 200 or not data.get("ok")
 
+    if isinstance(data, dict) and str(data.get("outcome") or "").strip().lower() == "unknown":
+        is_err = True
     if bridged_catalog_id is not None and isinstance(data, dict):
         data.setdefault("bridged_catalog_id", bridged_catalog_id)
         data.setdefault("bridge_card_id", target_card_id)
@@ -1155,8 +1178,26 @@ def _cmd_receipt(args: argparse.Namespace) -> int:
             if args.did:
                 tool_args["did"] = args.did
         code, is_err, data = _call_mcp_tool(north, "bazaar_receipt", tool_args, token=tok)
+        if is_err and isinstance(data, dict) and data.get("code") == "unauthorized":
+            fb_tok = _keyring_disk_fallback_token(args, tok)
+            if fb_tok:
+                tok = fb_tok
+                code, is_err, data = _call_mcp_tool(north, "bazaar_receipt", tool_args, token=tok)
         if code != 404:
             return _emit(data, secrets_to_scrub=scrub, exit_code=(1 if is_err else 0))
+
+        # MCP route unavailable (404): read-only reconciliation falls back to GET /receipt/{run_id}
+        if not memo:
+            rec_url = f"{south}/receipt/{urllib.parse.quote(run_id, safe='')}"
+            r_code, r_data = _http_json("GET", rec_url, token=tok)
+            if r_code == 401:
+                fb_tok = _keyring_disk_fallback_token(args, tok)
+                if fb_tok:
+                    tok = fb_tok
+                    r_code, r_data = _http_json("GET", rec_url, token=tok)
+            out = r_data if isinstance(r_data, dict) else {"ok": False, "data": r_data}
+            ok = r_code == 200 and out.get("ok") is not False
+            return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if ok else 1))
 
     if not card_id:
         return _emit(
@@ -2381,6 +2422,12 @@ def _cmd_route(args: argparse.Namespace) -> int:
     tok, scrub = _resolve_token(args)
     if not tok:
         return _emit({"ok": False, "error": "No API key found in keyring; run `bazaar login` first"}, secrets_to_scrub=scrub, exit_code=1)
+    if args.max_price_micros is not None and int(args.max_price_micros) < 0:
+        return _emit(
+            {"ok": False, "code": "invalid_budget_cap", "error": "--max-price-micros must be >= 0"},
+            secrets_to_scrub=scrub,
+            exit_code=2,
+        )
     try:
         if args.input_file:
             inputs = json.loads(Path(args.input_file).expanduser().read_text(encoding="utf-8"))
@@ -2463,6 +2510,7 @@ def _cmd_mark(args: argparse.Namespace) -> int:
                 "mark_field": args.field,
                 **({"card_id": args.card_id.strip()} if args.card_id else {}),
                 **({"memo": args.note.strip()} if args.note else {}),
+                **({"mark_evidence": {"evidence_run_id": args.evidence_run_id.strip()}} if args.evidence_run_id else {}),
             },
             token=tok,
         )

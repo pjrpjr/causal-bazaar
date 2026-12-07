@@ -1595,6 +1595,18 @@ class X402BazaarClient:
                     if isinstance(obj.get("receipt"), dict)
                     else (obj["run"] if isinstance(obj.get("run"), dict) else obj)
                 )
+                rec_run_id = str(rec_node.get("run_id") or "").strip()
+                if rec_run_id and rec_run_id != rid:
+                    raise X402SecurityError(
+                        f"receipt run_id mismatch: expected {rid}, got {rec_run_id}",
+                        code="receipt_run_id_mismatch",
+                    )
+                rec_idem = str(rec_node.get("idem_key") or "").strip()
+                if rec_idem and rec_idem != key:
+                    raise X402SecurityError(
+                        f"receipt idem_key mismatch: expected {key}, got {rec_idem}",
+                        code="receipt_idem_key_mismatch",
+                    )
                 outcome = str(rec_node.get("outcome") or rec_node.get("status") or "unknown").lower()
                 if outcome in ("ok", "fail"):
                     return ReconcileResult(
@@ -1829,6 +1841,24 @@ class X402BazaarClient:
                                 challenge=challenge,
                                 code="duplicate_payment_blocked",
                             )
+                        if self.session_budget_micros is not None and req_entry.amount_micros > reserved_amt:
+                            delta = req_entry.amount_micros - reserved_amt
+                            available = max(
+                                0,
+                                self.session_budget_micros - self.session_spent_micros - self.session_reserved_micros,
+                            )
+                            if delta > available:
+                                raise BudgetCapExceededError(
+                                    f"Live x402 amount ({req_entry.amount_micros} micros) exceeds remaining session budget "
+                                    f"({reserved_amt + available} micros) after stale price estimate ({reserved_amt} micros); "
+                                    "aborted before signing",
+                                    required_micros=req_entry.amount_micros,
+                                    max_price_micros=reserved_amt + available,
+                                    challenge=challenge,
+                                    code="exceeds_session_budget_stale_price",
+                                )
+                            self.session_reserved_micros += delta
+                            reserved_amt += delta
                         # Mark paid atomically before signing
                         self._paid_idem_keys.add(stable_idem)
 

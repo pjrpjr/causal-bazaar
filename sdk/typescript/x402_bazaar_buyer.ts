@@ -1769,6 +1769,20 @@ export class X402BazaarClient {
             : obj["run"] && typeof obj["run"] === "object" && !Array.isArray(obj["run"])
               ? (obj["run"] as Record<string, unknown>)
               : obj;
+        const recRunId = String(recNode["run_id"] ?? "").trim();
+        if (recRunId && recRunId !== rid) {
+          throw new X402SecurityError(
+            `receipt run_id mismatch: expected ${rid}, got ${recRunId}`,
+            "receipt_run_id_mismatch",
+          );
+        }
+        const recIdem = String(recNode["idem_key"] ?? "").trim();
+        if (recIdem && recIdem !== key) {
+          throw new X402SecurityError(
+            `receipt idem_key mismatch: expected ${key}, got ${recIdem}`,
+            "receipt_idem_key_mismatch",
+          );
+        }
         const outcome = String(recNode["outcome"] ?? recNode["status"] ?? "unknown").toLowerCase();
         if (outcome === "ok" || outcome === "fail") {
           return {
@@ -1901,7 +1915,9 @@ export class X402BazaarClient {
     const expectedResource = `${this.baseUrl}${path}`;
 
     // Synchronous reservation BEFORE any await (immediately guarded by try/finally)
-    const { effectiveCap, reservedAmt } = this.#reserveSessionBudget(cap, knownPrice);
+    const reservation = this.#reserveSessionBudget(cap, knownPrice);
+    const effectiveCap = reservation.effectiveCap;
+    let reservedAmt = reservation.reservedAmt;
     let paidRetryUsed = false;
     let signedX402Amount = 0;
     let signedValidBefore = 0;
@@ -1993,6 +2009,23 @@ export class X402BazaarClient {
               challenge,
               "duplicate_payment_blocked",
             );
+          }
+          if (this.sessionBudgetMicros !== null && reqEntry.amountMicros > reservedAmt) {
+            const delta = reqEntry.amountMicros - reservedAmt;
+            const available = Math.max(0, this.sessionBudgetMicros - this.sessionSpentMicros - this.sessionReservedMicros);
+            if (delta > available) {
+              throw new BudgetCapExceededError(
+                `Live x402 amount (${reqEntry.amountMicros} micros) exceeds remaining session budget (${reservedAmt + available} micros) after stale price estimate (${reservedAmt} micros); aborted before signing`,
+                {
+                  requiredMicros: reqEntry.amountMicros,
+                  maxPriceMicros: reservedAmt + available,
+                  challenge,
+                  code: "exceeds_session_budget_stale_price",
+                },
+              );
+            }
+            this.sessionReservedMicros += delta;
+            reservedAmt += delta;
           }
           this.#paidIdemKeys.add(stableIdem);
           let built: Awaited<ReturnType<typeof buildX402PaymentHeader>>;
