@@ -219,7 +219,8 @@ Paid live hands executed from US-direct infrastructure with verifiable cryptogra
 | [`SKILL.md`](SKILL.md) | Universal 1-page Agent Skill (Ambient Zero-Jargon Mode + HTTP/MCP/Claim spec) |
 | [`AGENT.md`](AGENT.md) | Guide for external Personal Agents contributing connectors or self-listing live hands |
 | [`cli/bazaar.py`](cli/bazaar.py) | Zero-dependency Python 3.12+ CLI (`login`, `wallet`, `find`, `use`, `receipt`, `publish`, `toggle`) |
-| [`bridge/bazaar_edge_hand.py`](bridge/bazaar_edge_hand.py) | Zero-dependency 10s Southbound Seller Bridge (HTTP / CLI / Python / MCP stdio) |
+- [`bridge/bazaar_edge_hand.py`](bridge/bazaar_edge_hand.py) — Zero-dependency 10s Southbound Seller Bridge (HTTP / CLI / Python / MCP stdio)
+- **Live 11-Peer SEO / SERP / AI-Visibility Benchmark & GEO Portal (`SPEC-004` / `Wave-3 §3`)**: [`pjrpjr/bazaar-seo-geo`](https://github.com/pjrpjr/bazaar-seo-geo) · [Live Portal](https://pjrpjr.github.io/bazaar-seo-geo/) · [treg.to vs Causal Bazaar](https://pjrpjr.github.io/bazaar-seo-geo/compare/treg-to-vs-causal-bazaar.html) · [DataForSEO vs Causal Bazaar](https://pjrpjr.github.io/bazaar-seo-geo/compare/dataforseo-vs-causal-bazaar.html) · [Official MCP Registry `1.0.1`](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.pjrpjr%2Fbazaar-seo-geo/versions/1.0.1)
 | [`sdk/python/x402_bazaar_buyer.py`](sdk/python/x402_bazaar_buyer.py) | Zero-dependency Python 3.12+ Base Mainnet USDC (`x402`) Buyer SDK |
 | [`sdk/typescript/x402_bazaar_buyer.ts`](sdk/typescript/x402_bazaar_buyer.ts) | Zero-dependency TypeScript / Node 22.6+ Base Mainnet USDC (`x402`) Buyer SDK |
 | [`examples/x402_quickstart.py`](examples/x402_quickstart.py) | 1-command live `/x402/info`, live 16-oracle status & offline EIP-712 verification runner |

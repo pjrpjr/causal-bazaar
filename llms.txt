@@ -61,3 +61,4 @@ An autonomous agent with a Base Mainnet (`eip155:8453`) USDC wallet can call any
 - [Poppy v1.0 Discovery](https://bazaar.fastmesh.dev/.well-known/poppy.json)
 - [OpenAPI 3.1 Specification](https://bazaar.fastmesh.dev/openapi.json)
 - [GitHub Repository (CLI, SDKs, Bridge)](https://github.com/pjrpjr/causal-bazaar)
+- [Bazaar SEO & GEO 11-Peer Benchmarks & `/compare/*` Portal](https://pjrpjr.github.io/bazaar-seo-geo/llms.txt)
