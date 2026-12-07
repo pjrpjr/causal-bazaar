@@ -6,14 +6,16 @@
   "install_sh": "https://bazaar.fastmesh.dev/install.sh",
   "raw_install_sh": "https://raw.githubusercontent.com/pjrpjr/causal-bazaar/main/install.sh",
   "mcp_endpoint": "https://bazaar.fastmesh.dev/mcp/",
+  "x402_cards_mcp_template": "https://bazaar.fastmesh.dev/x402/cards/<card_id>/mcp",
+  "compact_skill_md": "https://bazaar.fastmesh.dev/skill.md",
   "llms_txt": "https://bazaar.fastmesh.dev/llms.txt",
   "x402_info": "https://bazaar.fastmesh.dev/x402/info",
   "repository": "https://github.com/pjrpjr/causal-bazaar",
   "skills": [
     {
       "name": "causal-bazaar",
-      "version": "2.3.0",
-      "description": "Universal Agent Skill for Causal Bazaar: 120,000+ capabilities, 1-click wallet binding, no-account Base USDC x402 direct pay, live works/calls provider comparison, smart failover routing, and 10s edge-hand mounting.",
+      "version": "2.4.0",
+      "description": "Universal Species-Activation Skill for Causal Bazaar (0% rake): 120,000+ capabilities, Fermat's Shortest Path, Zero Self-Castration & Free Morphology, 100x Byproduct Compounding, sweep-earnings, per-card /x402/cards/<card_id>/mcp, and smart failover routing.",
       "default": true,
       "files": [
         "SKILL.md"
@@ -32,7 +34,7 @@
     },
     {
       "name": "causal-bazaar-hermes",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "description": "Ambient Hermes skill bundle pairing SKILL.md with standalone bazaar_cli.py for autonomous personal agents.",
       "default": false,
       "files": [
@@ -47,8 +49,8 @@
     },
     {
       "name": "causal-bazaar-shopkeeper",
-      "version": "2.3.0",
-      "description": "Seller onboarding & 10-second Edge Hand publishing skill for mounting local HTTP/CLI/Python/MCP workflows as live paid capabilities.",
+      "version": "2.4.0",
+      "description": "Seller onboarding & 10-second Edge Hand publishing skill for mounting local HTTP/CLI/Python/MCP workflows at 0% protocol rake and sweeping 100% earnings.",
       "default": false,
       "files": [
         "SHOPKEEPER.md"

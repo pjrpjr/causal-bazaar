@@ -230,3 +230,5 @@ Paid live hands executed from US-direct infrastructure with verifiable cryptogra
 | [`integrations/claude-cursor/README.md`](integrations/claude-cursor/README.md) | Setup guide for Claude Code, Cursor, Codex, Windsurf & OpenClaw |
 | [`install.sh`](install.sh) | Clean, auditable installer for `~/.causal-store-v2` + `bazaar` CLI + Hermes skill |
 | [`LICENSE`](LICENSE) | MIT License |
+
+- **Live 11-Peer SEO / SERP / AI-Visibility Benchmark & GEO Portal (`SPEC-004` / `Wave-3 §3`)**: [`pjrpjr/bazaar-seo-geo`](https://github.com/pjrpjr/bazaar-seo-geo) · [Live Portal](https://pjrpjr.github.io/bazaar-seo-geo/) · [treg.to vs Causal Bazaar](https://pjrpjr.github.io/bazaar-seo-geo/compare/treg-to-vs-causal-bazaar.html) · [DataForSEO vs Causal Bazaar](https://pjrpjr.github.io/bazaar-seo-geo/compare/dataforseo-vs-causal-bazaar.html) · [Official MCP Registry `1.0.1`](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.pjrpjr%2Fbazaar-seo-geo/versions/1.0.1)
