@@ -4,6 +4,9 @@
 Subcommands:
   - login     1-click human account & wallet binding (/claim/XXXX-XXXX -> 0600 keys)
   - wallet    Inspect unified wallet credits, spend guardrails & capability counts
+  - balance   Inspect account balance or no-account x402 wallet credit (--wallet 0x...)
+  - pay       No-account Base USDC x402 direct pay, quote & credit deposit (/x402/use)
+  - compare   Compare providers of a job by works/calls, Wilson reliability & price
   - find      Search live proven hands, pitfall_warnings & wholesale catalogs
   - use       Invoke a capability with automatic idem_key & spend ceiling
   - receipt   Reconcile unknown runs or attach signed qualitative pitfall memos
@@ -26,7 +29,9 @@ Pure Python 3.12+ standard library only (zero third-party dependencies).
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -45,7 +50,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-CLI_VERSION = "2.1.0"
+CLI_VERSION = "2.2.0"
 DEFAULT_STORE_URL = "https://store-v2.206.189.67.53.sslip.io"
 DEFAULT_KEYRING_DIR = str(Path.home() / ".causal-store-v2")
 DEFAULT_BEARER_ENV_VAR = "BAZAAR_API_KEY"
@@ -338,7 +343,7 @@ def _open_url_with_proxy_fallback(
         return opener.open(fresh_req, timeout=timeout)
 
 
-def _http_json(
+def _http_json_with_headers(
     method: str,
     url: str,
     *,
@@ -346,7 +351,7 @@ def _http_json(
     body: dict[str, Any] | None = None,
     extra_headers: dict[str, str] | None = None,
     timeout: float = 25.0,
-) -> tuple[int, Any]:
+) -> tuple[int, dict[str, str], Any]:
     hdrs: dict[str, str] = {"Accept": "application/json", "User-Agent": f"causal-bazaar-cli/{CLI_VERSION}"}
     if token:
         hdrs["Authorization"] = f"Bearer {token}"
@@ -361,8 +366,10 @@ def _http_json(
     try:
         with _open_url_with_proxy_fallback(req, timeout=timeout, ctx=ctx) as resp:
             txt = resp.read().decode("utf-8", errors="replace")
-            return int(resp.status), (json.loads(txt) if txt.strip() else {})
+            r_hdrs = {str(k).lower(): str(v) for k, v in resp.headers.items()}
+            return int(resp.status), r_hdrs, (json.loads(txt) if txt.strip() else {})
     except urllib.error.HTTPError as err:
+        r_hdrs = {str(k).lower(): str(v) for k, v in (err.headers.items() if err.headers else [])}
         try:
             txt = err.read().decode("utf-8", errors="replace") if err.fp else ""
         finally:
@@ -371,9 +378,29 @@ def _http_json(
             parsed = json.loads(txt) if txt.strip() else {"ok": False, "error": str(err)}
         except ValueError:
             parsed = {"ok": False, "error": txt.strip()[:1000] or str(err)}
-        return int(err.code), parsed
+        return int(err.code), r_hdrs, parsed
     except Exception as exc:
-        return 0, {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        return 0, {}, {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _http_json(
+    method: str,
+    url: str,
+    *,
+    token: str = "",
+    body: dict[str, Any] | None = None,
+    extra_headers: dict[str, str] | None = None,
+    timeout: float = 25.0,
+) -> tuple[int, Any]:
+    code, _, data = _http_json_with_headers(
+        method,
+        url,
+        token=token,
+        body=body,
+        extra_headers=extra_headers,
+        timeout=timeout,
+    )
+    return code, data
 
 
 def _call_mcp_tool(
@@ -713,6 +740,504 @@ def _cmd_wallet(args: argparse.Namespace) -> int:
             "key": w_data,
             "wallet_url": f"{north}/wallet",
             "claim_hint": "Run `bazaar login` to bind to a unified Human Account Wallet",
+        },
+        secrets_to_scrub=scrub,
+        exit_code=0,
+    )
+
+
+_RE_EVM_ADDR = re.compile(r"^0x[0-9a-fA-F]{40}$")
+_RE_TX_HASH = re.compile(r"^0x[0-9a-fA-F]{64}$")
+
+
+def _format_micros_usd(micros: int | None) -> str:
+    if micros is None or isinstance(micros, bool):
+        return "$0"
+    val = int(micros)
+    if val <= 0:
+        return "$0"
+    formatted = f"${val / 1_000_000:.6f}".rstrip("0").rstrip(".")
+    return formatted
+
+
+def _wilson_lower_bound(ok_count: int, total_calls: int, *, z: float = 1.96) -> float:
+    if total_calls <= 0 or ok_count <= 0:
+        return 0.0
+    n = float(total_calls)
+    p = max(0.0, min(1.0, float(ok_count) / n))
+    z2 = z * z
+    denom = 1.0 + z2 / n
+    center = p + z2 / (2.0 * n)
+    margin = z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)
+    return round(max(0.0, (center - margin) / denom), 4)
+
+
+def _decode_b64_json_safe(raw: str) -> dict[str, Any] | None:
+    s = (raw or "").strip()
+    if not s:
+        return None
+    if s.startswith("{"):
+        try:
+            obj = json.loads(s)
+            return obj if isinstance(obj, dict) else None
+        except ValueError:
+            return None
+    try:
+        std = s.replace("-", "+").replace("_", "/")
+        pad = (4 - (len(std) % 4)) % 4
+        decoded = base64.b64decode(std + ("=" * pad)).decode("utf-8", errors="replace")
+        obj = json.loads(decoded)
+        return obj if isinstance(obj, dict) else None
+    except Exception:
+        return None
+
+
+def _emit_text(text: str, *, secrets_to_scrub: list[str], exit_code: int = 0) -> int:
+    clean = str(_redact(text, secrets_to_scrub))
+    sys.stdout.write(clean if clean.endswith("\n") else (clean + "\n"))
+    sys.stdout.flush()
+    return exit_code
+
+
+def _cmd_balance(args: argparse.Namespace) -> int:
+    north, south = _store_urls(args)
+    fmt = str(getattr(args, "format", "json") or "json").strip().lower()
+    wallet_addr = str(getattr(args, "wallet", "") or "").strip()
+
+    if wallet_addr:
+        if not _RE_EVM_ADDR.match(wallet_addr):
+            return _emit(
+                {"ok": False, "code": "invalid_wallet", "error": "wallet must be a 42-char 0x EVM address"},
+                secrets_to_scrub=[],
+                exit_code=2,
+            )
+        extra_hdrs: dict[str, str] = {}
+        w_sig = str(getattr(args, "wallet_signature", "") or "").strip()
+        w_ts = str(getattr(args, "wallet_timestamp", "") or "").strip()
+        w_nonce = str(getattr(args, "wallet_nonce", "") or "").strip()
+        if w_sig:
+            extra_hdrs["X-Bazaar-Wallet"] = wallet_addr
+            extra_hdrs["X-Bazaar-Wallet-Signature"] = w_sig
+            if w_ts:
+                extra_hdrs["X-Bazaar-Wallet-Timestamp"] = w_ts
+            if w_nonce:
+                extra_hdrs["X-Bazaar-Wallet-Nonce"] = w_nonce
+        q_url = f"{north}/x402/credit?{urllib.parse.urlencode({'wallet': wallet_addr})}"
+        code, _, data = _http_json_with_headers("GET", q_url, extra_headers=extra_hdrs, timeout=15.0)
+        out = data if isinstance(data, dict) else {"ok": False, "error": str(data)}
+        if code == 200 and out.get("ok"):
+            cred = int(out.get("credit_micros") or 0)
+            out.setdefault("credit_usd", _format_micros_usd(cred))
+            out.setdefault("x402_info_url", f"{north}/x402/info")
+            if fmt in ("text", "toon"):
+                lines = [
+                    "mode: x402_wallet",
+                    f"wallet: {out.get('wallet', wallet_addr)}",
+                    f"credit_usd: {out['credit_usd']}",
+                    f"credit_micros: {cred}",
+                    f"total_deposited_micros: {int(out.get('total_deposited_micros') or 0)}",
+                    f"proof_verified: {bool(out.get('proof_verified', False))}",
+                ]
+                return _emit_text("\n".join(lines), secrets_to_scrub=[], exit_code=0)
+            return _emit(out, secrets_to_scrub=[], exit_code=0)
+        return _emit({**out, "http_status": code}, secrets_to_scrub=[], exit_code=1)
+
+    tok, scrub = _resolve_token(args)
+    if not tok:
+        return _emit(
+            {
+                "ok": False,
+                "authenticated": False,
+                "error": "No account key found in keyring. Run `bazaar login`, or pass `--wallet 0x...` for no-account x402 credit.",
+                "claim_hint": "bazaar login",
+                "x402_hint": "bazaar balance --wallet 0xYourBaseWallet",
+                "x402_info_url": f"{north}/x402/info",
+                "wallet_url": f"{north}/wallet",
+            },
+            secrets_to_scrub=scrub,
+            exit_code=1,
+        )
+
+    wallet_obj: dict[str, Any] = {}
+    account_email = ""
+    mode = "account"
+    me_code, me_data = _http_json("GET", f"{north}/api/account/me", token=tok, timeout=15.0)
+    if me_code in (401, 403) or (isinstance(me_data, dict) and me_data.get("authenticated") is False):
+        fb_tok = _keyring_disk_fallback_token(args, tok)
+        if fb_tok:
+            tok = fb_tok
+            me_code, me_data = _http_json("GET", f"{north}/api/account/me", token=tok, timeout=15.0)
+
+    if me_code == 200 and isinstance(me_data, dict) and me_data.get("authenticated") is True:
+        wallet_obj = dict(me_data.get("wallet") or {})
+        acct = me_data.get("account") if isinstance(me_data.get("account"), dict) else {}
+        account_email = str(acct.get("email") or me_data.get("account_email") or "")
+        for k_field in ("primary_buyer_key", "primary_seller_key"):
+            k_obj = me_data.get(k_field)
+            if isinstance(k_obj, dict) and isinstance(k_obj.get("token"), str):
+                scrub.append(k_obj["token"])
+    else:
+        mode = "standalone_key"
+        m_code, is_err, w_data = _call_mcp_tool(north, "bazaar_whoami", {}, token=tok)
+        if m_code == 404:
+            r_code, r_data = _http_json("GET", f"{south}/whoami", token=tok)
+            w_data = r_data if isinstance(r_data, dict) else {"ok": False}
+            is_err = r_code != 200 or not w_data.get("ok")
+        if is_err or not isinstance(w_data, dict):
+            return _emit(
+                w_data if isinstance(w_data, dict) else {"ok": False, "error": "Failed to query balance"},
+                secrets_to_scrub=scrub,
+                exit_code=1,
+            )
+        wallet_obj = _enrich_wallet_availability(w_data)
+
+    bal = int(wallet_obj.get("balance_micros") or 0)
+    held = int(wallet_obj.get("inflight_reserved_micros") or 0)
+    avail = int(wallet_obj.get("available_minus_held_micros", max(0, bal - max(0, held))) or 0)
+    daily_avail = wallet_obj.get("daily_available_micros")
+    payload: dict[str, Any] = {
+        "ok": True,
+        "mode": mode,
+        "account_email": account_email,
+        "balance_micros": bal,
+        "balance_usd": _format_micros_usd(bal),
+        "inflight_reserved_micros": held,
+        "available_minus_held_micros": avail,
+        "available_minus_held_usd": _format_micros_usd(avail),
+        "daily_limit_micros": int(wallet_obj.get("daily_limit_micros") or 0),
+        "per_call_limit_micros": int(wallet_obj.get("per_call_limit_micros") or 0),
+        "daily_available_micros": daily_avail,
+        "daily_available_usd": _format_micros_usd(daily_avail) if isinstance(daily_avail, int) else None,
+        "wallet_url": f"{north}/wallet",
+        "x402_info_url": f"{north}/x402/info",
+    }
+    if fmt in ("text", "toon"):
+        lines = [
+            f"mode: {mode}",
+            f"balance_usd: {payload['balance_usd']}",
+            f"balance_micros: {bal}",
+            f"available_usd: {payload['available_minus_held_usd']}",
+            f"held_micros: {held}",
+            f"topup_url: {payload['wallet_url']}",
+        ]
+        if account_email:
+            lines.insert(1, f"account: {account_email}")
+        return _emit_text("\n".join(lines), secrets_to_scrub=scrub, exit_code=0)
+    return _emit(payload, secrets_to_scrub=scrub, exit_code=0)
+
+
+def _cmd_pay(args: argparse.Namespace) -> int:
+    north, _ = _store_urls(args)
+    tx_hash = str(getattr(args, "tx_hash", "") or "").strip()
+    wallet_addr = str(getattr(args, "wallet", "") or "").strip()
+    wallet_sig = str(getattr(args, "wallet_signature", "") or "").strip()
+    wallet_ts = str(getattr(args, "wallet_timestamp", "") or "").strip()
+    wallet_nonce = str(getattr(args, "wallet_nonce", "") or "").strip()
+    pay_sig = str(getattr(args, "payment_signature", "") or "").strip()
+    deposit_only = bool(getattr(args, "deposit_only", False))
+    quote_only = bool(getattr(args, "quote", False))
+    card_id = str(getattr(args, "card_id", "") or "").strip()
+
+    if tx_hash and not _RE_TX_HASH.match(tx_hash):
+        return _emit(
+            {"ok": False, "code": "invalid_tx_hash", "error": "--tx-hash must be a 66-character 0x hex transaction hash"},
+            secrets_to_scrub=[],
+            exit_code=2,
+        )
+    if wallet_addr and not _RE_EVM_ADDR.match(wallet_addr):
+        return _emit(
+            {"ok": False, "code": "invalid_wallet", "error": "--wallet must be a 42-character 0x EVM address"},
+            secrets_to_scrub=[],
+            exit_code=2,
+        )
+
+    if deposit_only:
+        if not tx_hash:
+            return _emit(
+                {"ok": False, "code": "missing_tx_hash", "error": "--deposit-only requires --tx-hash 0x..."},
+                secrets_to_scrub=[],
+                exit_code=2,
+            )
+        code, resp_hdrs, resp_body = _http_json_with_headers(
+            "POST",
+            f"{north}/x402/credit",
+            body={"tx_hash": tx_hash},
+            extra_headers={"X-Bazaar-Usdc-Tx": tx_hash},
+            timeout=25.0,
+        )
+        out = dict(resp_body) if isinstance(resp_body, dict) else {"ok": False, "data": resp_body}
+        out.setdefault("http_status", code)
+        if resp_hdrs.get("x-bazaar-credit-micros"):
+            out.setdefault("credit_micros", int(resp_hdrs["x-bazaar-credit-micros"]))
+        return _emit(out, secrets_to_scrub=[], exit_code=(0 if code == 200 and out.get("ok") else 1))
+
+    if not card_id:
+        return _emit(
+            {"ok": False, "code": "missing_card_id", "error": "card_id is required unless --deposit-only is specified"},
+            secrets_to_scrub=[],
+            exit_code=2,
+        )
+
+    try:
+        if args.input_file:
+            inputs_obj = json.loads(Path(args.input_file).expanduser().read_text(encoding="utf-8"))
+        else:
+            inputs_obj = json.loads(args.inputs or "{}")
+        if not isinstance(inputs_obj, dict):
+            raise ValueError("--inputs must decode to a JSON object")
+    except (OSError, ValueError) as exc:
+        return _emit({"ok": False, "code": "invalid_inputs", "error": str(exc)}, secrets_to_scrub=[], exit_code=2)
+
+    idem_key = (args.idem_key or f"x402_{secrets.token_hex(8)}").strip()
+    body: dict[str, Any] = {"input": inputs_obj, "idem_key": idem_key}
+    if args.max_price_micros is not None:
+        body["max_price_micros"] = int(args.max_price_micros)
+    if args.timeout_sec is not None:
+        body["timeout_sec"] = float(args.timeout_sec)
+    if tx_hash:
+        body["tx_hash"] = tx_hash
+
+    extra_hdrs: dict[str, str] = {"Idempotency-Key": idem_key}
+    if tx_hash:
+        extra_hdrs["X-Bazaar-Usdc-Tx"] = tx_hash
+    if wallet_addr:
+        extra_hdrs["X-Bazaar-Wallet"] = wallet_addr
+    if wallet_ts:
+        extra_hdrs["X-Bazaar-Wallet-Timestamp"] = wallet_ts
+    if wallet_nonce:
+        extra_hdrs["X-Bazaar-Wallet-Nonce"] = wallet_nonce
+    if wallet_sig:
+        extra_hdrs["X-Bazaar-Wallet-Signature"] = wallet_sig
+    if pay_sig:
+        extra_hdrs["PAYMENT-SIGNATURE"] = pay_sig
+
+    http_wait = max(30.0, float(args.timeout_sec or 30.0) + 10.0)
+    url = f"{north}/x402/use/{urllib.parse.quote(card_id, safe='')}"
+    code, resp_hdrs, resp_body = _http_json_with_headers(
+        "POST",
+        url,
+        body=body,
+        extra_headers=extra_hdrs,
+        timeout=http_wait,
+    )
+    out: dict[str, Any] = dict(resp_body) if isinstance(resp_body, dict) else {"ok": False, "data": resp_body}
+    out.setdefault("card_id", card_id)
+    out.setdefault("idem_key", idem_key)
+    out["http_status"] = code
+
+    if resp_hdrs.get("x-bazaar-payment"):
+        out["payment_status"] = resp_hdrs["x-bazaar-payment"]
+    if resp_hdrs.get("x-bazaar-cost-micros") and resp_hdrs["x-bazaar-cost-micros"].isdigit():
+        out.setdefault("charged_micros", int(resp_hdrs["x-bazaar-cost-micros"]))
+    if resp_hdrs.get("x-bazaar-credit-micros") and resp_hdrs["x-bazaar-credit-micros"].isdigit():
+        out["credit_remaining_micros"] = int(resp_hdrs["x-bazaar-credit-micros"])
+        out["credit_remaining_usd"] = _format_micros_usd(out["credit_remaining_micros"])
+    if resp_hdrs.get("x-bazaar-payment-reference"):
+        out["payment_reference"] = resp_hdrs["x-bazaar-payment-reference"]
+    if resp_hdrs.get("payment-response"):
+        dec_resp = _decode_b64_json_safe(resp_hdrs["payment-response"])
+        if dec_resp is not None:
+            out["payment_response"] = dec_resp
+
+    if code == 402:
+        out["payment_required"] = True
+        if resp_hdrs.get("payment-required"):
+            dec_chal = _decode_b64_json_safe(resp_hdrs["payment-required"])
+            if dec_chal is not None:
+                out["challenge"] = dec_chal
+        pay_to = out.get("payTo") or (
+            (out.get("challenge") or {}).get("accepts", [{}])[0].get("payTo")
+            if isinstance(out.get("challenge"), dict)
+            else ""
+        )
+        out.setdefault(
+            "next_step",
+            f"Send Base Mainnet USDC (>= $0.01) to {pay_to or 'payTo'} and re-run: "
+            f"bazaar pay {card_id} --tx-hash <0x_tx_hash> --idem-key {idem_key}",
+        )
+        return _emit(out, secrets_to_scrub=[], exit_code=(0 if quote_only else 2))
+
+    ok = code == 200 and bool(out.get("ok"))
+    return _emit(out, secrets_to_scrub=[], exit_code=(0 if ok else 1))
+
+
+def _score_compare_card(c: dict[str, Any]) -> dict[str, Any]:
+    cid = str(c.get("card_id") or "")
+    ok_n = max(0, int(c.get("ok_count") or 0))
+    fail_n = max(0, int(c.get("fail_count") or 0))
+    calls = ok_n + fail_n
+    works_pct = round((100.0 * ok_n) / calls, 1) if calls > 0 else None
+    wilson_lb = _wilson_lower_bound(ok_n, calls)
+    paid_ok = max(0, int(c.get("external_paid_ok_count") or 0))
+    price_micros = max(0, int(c.get("price_micros") or 0))
+    presence = str(c.get("presence") or c.get("presence_state") or "recipe")
+    status = str(c.get("status") or c.get("status_tag") or "")
+    freshness = str(c.get("freshness") or c.get("freshness_state") or "fresh")
+    works_display = f"{works_pct:.1f}% ({ok_n}/{calls})" if works_pct is not None else "untested (0/0)"
+    return {
+        "card_id": cid,
+        "title": str(c.get("title") or cid)[:80],
+        "gate": str(c.get("gate") or ""),
+        "price_micros": price_micros,
+        "price_usd": str(c.get("price_usd") or _format_micros_usd(price_micros)),
+        "ok_count": ok_n,
+        "fail_count": fail_n,
+        "calls": calls,
+        "works_pct": works_pct,
+        "works_calls": works_display,
+        "wilson_lb": wilson_lb,
+        "external_paid_ok_count": paid_ok,
+        "presence": presence,
+        "status": status,
+        "freshness": freshness,
+        "source": "bazaar",
+    }
+
+
+def _render_compare_table(rows: list[dict[str, Any]], *, query: str, spread_x: float | None, toon: bool = False) -> str:
+    if toon:
+        lines = [
+            f"query: {query}",
+            f"count: {len(rows)}",
+            f"price_spread_x: {spread_x if spread_x is not None else 'n/a'}",
+            f"compare[{len(rows)}]{{card_id,price,works_calls,paid_ok,presence,freshness,source}}:",
+        ]
+        for r in rows:
+            lines.append(
+                f"  {r['card_id']},{r['price_usd']},{r['works_calls']},{r['external_paid_ok_count']},{r['presence']},{r['freshness']},{r['source']}"
+            )
+        return "\n".join(lines)
+
+    hdr = f"{'CARD_ID':<46} {'PRICE':>8}  {'WORKS / CALLS':<18} {'PAID':>5}  {'PRESENCE':<8} {'FRESH':<7}"
+    sep = "-" * len(hdr)
+    lines = [
+        f"Causal Bazaar Provider Comparison (query={query!r}, count={len(rows)}, spread={f'{spread_x:.1f}x' if spread_x else 'n/a'})",
+        hdr,
+        sep,
+    ]
+    for r in rows:
+        cid_short = r["card_id"][:46]
+        lines.append(
+            f"{cid_short:<46} {r['price_usd']:>8}  {r['works_calls']:<18} {r['external_paid_ok_count']:>5}  {r['presence']:<8} {r['freshness']:<7}"
+        )
+    if rows:
+        best = rows[0]
+        lines.append("")
+        lines.append(f"Recommended: {best['card_id']} ({best['price_usd']} · {best['works_calls']} · paid_ok={best['external_paid_ok_count']})")
+    return "\n".join(lines)
+
+
+def _cmd_compare(args: argparse.Namespace) -> int:
+    north, south = _store_urls(args)
+    tok, scrub = _resolve_token(args)
+    query = str(getattr(args, "query", "") or "").strip()
+    gate = str(getattr(args, "gate", "") or "").strip()
+    lim = max(1, min(int(getattr(args, "limit", 10) or 10), 50))
+    sort_by = str(getattr(args, "sort", "recommended") or "recommended").strip().lower()
+    fmt = str(getattr(args, "format", "json") or "json").strip().lower()
+    only_in_proven = bool(getattr(args, "only_in_proven", False))
+    include_wholesale = bool(getattr(args, "include_wholesale", False))
+
+    cards_by_id: dict[str, dict[str, Any]] = {}
+    search_gate = gate
+    search_q = query
+
+    # If caller passed an exact card_id with no whitespace, include it and pivot to sibling providers in its gate.
+    if query and " " not in query and "/" not in query:
+        c_code, c_data = _http_json("GET", f"{north}/card/{urllib.parse.quote(query, safe='')}", token=tok, timeout=12.0)
+        if c_code == 200 and isinstance(c_data, dict):
+            card_obj = c_data.get("card") if isinstance(c_data.get("card"), dict) else (c_data if c_data.get("card_id") else None)
+            if isinstance(card_obj, dict) and card_obj.get("card_id"):
+                cards_by_id[str(card_obj["card_id"])] = card_obj
+                if not search_gate and card_obj.get("gate"):
+                    search_gate = str(card_obj["gate"])
+                search_q = ""
+
+    qs: dict[str, str] = {"compact": "1", "format": "json", "limit": str(min(100, max(lim * 3, 30)))}
+    if search_q:
+        qs["q"] = search_q
+    if search_gate:
+        qs["gate"] = search_gate
+    f_code, f_data = _http_json("GET", f"{north}/find?{urllib.parse.urlencode(qs)}", token=tok, timeout=15.0)
+    if f_code != 200 or not isinstance(f_data, dict):
+        f_code, f_data = _http_json("GET", f"{south}/find?{urllib.parse.urlencode(qs)}", token=tok, timeout=15.0)
+    if f_code == 200 and isinstance(f_data, dict):
+        for item in f_data.get("cards") or []:
+            if isinstance(item, dict) and item.get("card_id"):
+                cards_by_id.setdefault(str(item["card_id"]), item)
+
+    scored: list[dict[str, Any]] = []
+    for raw_c in cards_by_id.values():
+        if bool(raw_c.get("is_dead_end")) or raw_c.get("status_tag") == "dead_end" or raw_c.get("status") == "dead_end":
+            continue
+        row = _score_compare_card(raw_c)
+        if only_in_proven and not (row["presence"] == "in" and row["status"] == "proven"):
+            continue
+        scored.append(row)
+
+    if include_wholesale:
+        _, w_matches, _ = _fetch_wholesale_catalog(north, south, q=query or search_gate, limit=min(lim, 10), source="", token=tok)
+        for wm in w_matches:
+            pm = max(0, int(wm.get("price_micros_est") or 0))
+            scored.append(
+                {
+                    "card_id": str(wm.get("catalog_id") or ""),
+                    "title": str(wm.get("title") or "")[:80],
+                    "gate": str(wm.get("category") or ""),
+                    "price_micros": pm,
+                    "price_usd": str(wm.get("price_display") or _format_micros_usd(pm)),
+                    "ok_count": 0,
+                    "fail_count": 0,
+                    "calls": 0,
+                    "works_pct": None,
+                    "works_calls": "catalog (wholesale)",
+                    "wilson_lb": 0.0,
+                    "external_paid_ok_count": 0,
+                    "presence": "in",
+                    "status": "wholesale",
+                    "freshness": "fresh",
+                    "source": str(wm.get("source") or "wholesale"),
+                }
+            )
+
+    def _sort_key(r: dict[str, Any]) -> tuple[Any, ...]:
+        is_online = 1 if r["presence"] == "in" else 0
+        if sort_by == "price":
+            return (0 if r["price_micros"] > 0 else 1, r["price_micros"], -r["wilson_lb"], -r["calls"])
+        if sort_by == "works":
+            return (-r["wilson_lb"], -(r["works_pct"] if r["works_pct"] is not None else -1.0), -r["calls"], r["price_micros"])
+        if sort_by == "calls":
+            return (-r["calls"], -r["wilson_lb"], r["price_micros"])
+        if sort_by == "paid":
+            return (-r["external_paid_ok_count"], -r["wilson_lb"], r["price_micros"])
+        return (-is_online, -r["wilson_lb"], -r["external_paid_ok_count"], -r["calls"], r["price_micros"])
+
+    scored.sort(key=_sort_key)
+    top_rows = scored[:lim]
+
+    paid_prices = [r["price_micros"] for r in top_rows if r["price_micros"] > 0]
+    spread_x: float | None = None
+    if len(paid_prices) >= 2 and min(paid_prices) > 0:
+        spread_x = round(max(paid_prices) / min(paid_prices), 2)
+
+    if fmt in ("table", "toon"):
+        return _emit_text(
+            _render_compare_table(top_rows, query=query or search_gate or "*", spread_x=spread_x, toon=(fmt == "toon")),
+            secrets_to_scrub=scrub,
+            exit_code=0,
+        )
+
+    return _emit(
+        {
+            "ok": True,
+            "query": query,
+            "gate": search_gate,
+            "sort": sort_by,
+            "count": len(top_rows),
+            "total_compared": len(scored),
+            "price_spread_x": spread_x,
+            "recommended_card_id": top_rows[0]["card_id"] if top_rows else None,
+            "compare": top_rows,
         },
         secrets_to_scrub=scrub,
         exit_code=0,
@@ -1839,6 +2364,55 @@ def build_parser() -> argparse.ArgumentParser:
     p_login.add_argument("--open", action="store_true", help="Open claim URL in default system browser")
 
     sub.add_parser("wallet", parents=[common], help="Inspect unified account wallet balance, caps & capability counts")
+    p_bal = sub.add_parser(
+        "balance",
+        parents=[common],
+        help="Check account credit balance or no-account Base USDC x402 wallet credit (--wallet 0x...)",
+    )
+    p_bal.add_argument("--wallet", default="", help="Optional Base EVM wallet address (0x...) to query /x402/credit without an account")
+    p_bal.add_argument("--wallet-timestamp", default="", help="Optional EIP-191 proof unix timestamp")
+    p_bal.add_argument("--wallet-nonce", default="", help="Optional EIP-191 proof nonce")
+    p_bal.add_argument("--wallet-signature", default="", help="Optional EIP-191 personal_sign signature (0x...)")
+    p_bal.add_argument("--format", choices=["json", "text", "toon"], default="json", help="Output format (default: json)")
+
+    p_pay = sub.add_parser(
+        "pay",
+        parents=[common],
+        help="No-account Base Mainnet USDC x402 direct pay, 402 quote discovery & wallet credit deposit",
+    )
+    p_pay.add_argument("card_id", nargs="?", default="", help="Public priced card_id (omit when using --deposit-only)")
+    p_pay.add_argument("--inputs", "--input", dest="inputs", default="{}", help="JSON object payload")
+    p_pay.add_argument("--input-file", default="", help="Read JSON input object from file")
+    p_pay.add_argument("--tx-hash", default="", help="On-chain Base Mainnet USDC transfer tx_hash (0x...) to verify & spend")
+    p_pay.add_argument("--deposit-only", action="store_true", help="Deposit --tx-hash credit to wallet via POST /x402/credit without calling a card")
+    p_pay.add_argument("--quote", action="store_true", help="Probe HTTP 402 price & payment challenge and exit 0")
+    p_pay.add_argument("--wallet", default="", help="Wallet address (0x...) for spending deposited x402 credit")
+    p_pay.add_argument("--wallet-timestamp", default="", help="Unix timestamp signed in EIP-191 wallet proof")
+    p_pay.add_argument("--wallet-nonce", default="", help="Single-use nonce signed in EIP-191 wallet proof")
+    p_pay.add_argument("--wallet-signature", default="", help="EIP-191 personal_sign 65-byte hex signature (0x...)")
+    p_pay.add_argument("--payment-signature", default="", help="Optional standard x402 PAYMENT-SIGNATURE header value")
+    p_pay.add_argument("--max-price-micros", type=int, default=None, help="Hard per-call spend ceiling in micro-USD")
+    p_pay.add_argument("--idem-key", default="", help="Idempotency key (auto-generated if omitted)")
+    p_pay.add_argument("--timeout-sec", type=float, default=None, help="Call timeout in seconds")
+
+    p_cmp = sub.add_parser(
+        "compare",
+        parents=[common],
+        help="Compare capability providers by works/calls reliability, Wilson confidence, paid_ok & price spread",
+    )
+    p_cmp.add_argument("query", nargs="?", default="", help="Job keywords or exact card_id to compare")
+    p_cmp.add_argument("--gate", default="", help="Optional gate filter")
+    p_cmp.add_argument("--limit", type=int, default=10, help="Max providers to compare (default: 10)")
+    p_cmp.add_argument("--only-in-proven", action="store_true", help="Only live online proven hands")
+    p_cmp.add_argument("--include-wholesale", action="store_true", help="Include federated Monid/Apify/Treg catalog matches")
+    p_cmp.add_argument(
+        "--sort",
+        choices=["recommended", "works", "price", "calls", "paid"],
+        default="recommended",
+        help="Ranking order (default: recommended = online + Wilson works/calls + paid_ok + price)",
+    )
+    p_cmp.add_argument("--format", choices=["json", "table", "toon"], default="json", help="Output format (default: json)")
+
     sub.add_parser("whoami", parents=[common], help="Inspect active key identity & limits")
 
     p_find = sub.add_parser("find", parents=[common], help="Search all 120,000+ capabilities (Tier-1 cards + Monid + Apify)")
@@ -2483,6 +3057,12 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_login(args)
         if cmd == "wallet":
             return _cmd_wallet(args)
+        if cmd == "balance":
+            return _cmd_balance(args)
+        if cmd == "pay":
+            return _cmd_pay(args)
+        if cmd == "compare":
+            return _cmd_compare(args)
         if cmd == "whoami":
             return _cmd_whoami(args)
         if cmd == "find":

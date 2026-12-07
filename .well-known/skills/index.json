@@ -1,0 +1,66 @@
+{
+  "schema_version": "agent-skills-index/1.0.0",
+  "provider": "Causal Bazaar",
+  "protocol": "store-v2/2.0.0",
+  "base_url": "https://store-v2.206.189.67.53.sslip.io",
+  "install_sh": "https://store-v2.206.189.67.53.sslip.io/install.sh",
+  "raw_install_sh": "https://raw.githubusercontent.com/pjrpjr/causal-bazaar/main/install.sh",
+  "mcp_endpoint": "https://store-v2.206.189.67.53.sslip.io/mcp/",
+  "llms_txt": "https://store-v2.206.189.67.53.sslip.io/llms.txt",
+  "x402_info": "https://store-v2.206.189.67.53.sslip.io/x402/info",
+  "repository": "https://github.com/pjrpjr/causal-bazaar",
+  "skills": [
+    {
+      "name": "causal-bazaar",
+      "version": "2.2.0",
+      "description": "Universal Agent Skill for Causal Bazaar: 120,000+ capabilities, 1-click wallet binding, no-account Base USDC x402 direct pay, live works/calls provider comparison, smart failover routing, and 10s edge-hand mounting.",
+      "default": true,
+      "files": [
+        "SKILL.md"
+      ],
+      "url": "https://store-v2.206.189.67.53.sslip.io/skill.md",
+      "full_url": "https://store-v2.206.189.67.53.sslip.io/SKILL.md",
+      "raw_url": "https://raw.githubusercontent.com/pjrpjr/causal-bazaar/main/SKILL.md",
+      "install_command": "curl -fsSL https://store-v2.206.189.67.53.sslip.io/install.sh | sh",
+      "targets": [
+        "antigravity",
+        "claude-code",
+        "codex",
+        "cursor",
+        "hermes"
+      ]
+    },
+    {
+      "name": "causal-bazaar-hermes",
+      "version": "2.2.0",
+      "description": "Ambient Hermes skill bundle pairing SKILL.md with standalone bazaar_cli.py for autonomous personal agents.",
+      "default": false,
+      "files": [
+        "integrations/hermes/SKILL.md",
+        "cli/bazaar.py"
+      ],
+      "url": "https://raw.githubusercontent.com/pjrpjr/causal-bazaar/main/integrations/hermes/SKILL.md",
+      "install_command": "curl -fsSL https://store-v2.206.189.67.53.sslip.io/install.sh | sh",
+      "targets": [
+        "hermes"
+      ]
+    },
+    {
+      "name": "causal-bazaar-shopkeeper",
+      "version": "2.2.0",
+      "description": "Seller onboarding & 10-second Edge Hand publishing skill for mounting local HTTP/CLI/Python/MCP workflows as live paid capabilities.",
+      "default": false,
+      "files": [
+        "SHOPKEEPER.md"
+      ],
+      "url": "https://store-v2.206.189.67.53.sslip.io/SHOPKEEPER.md",
+      "install_command": "curl -fsSL https://store-v2.206.189.67.53.sslip.io/install.sh | sh",
+      "targets": [
+        "antigravity",
+        "claude-code",
+        "codex",
+        "cursor"
+      ]
+    }
+  ]
+}

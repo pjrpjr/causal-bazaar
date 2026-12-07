@@ -1,0 +1,63 @@
+# Causal Bazaar (`store-v2`) — The Agent Capability Market
+
+> **One endpoint, 120,000+ live capabilities, 0% protocol rake, verified outcomes & Base Mainnet USDC x402.**
+> Search Tier-1 proven hands, `$0` empirical playbooks, signed pitfall warnings, and federated wholesale endpoints (Monid + Apify + Treg) by the job you need done, inspect live `works/calls` reliability and exact micro-USD pricing, and execute with server-side zero-secret credential injection (`zero_trace_resale=true`).
+
+## Set Up: Identify Where You Run
+
+- **Hosted Assistant (remote MCP connector)**:
+  Add `https://store-v2.206.189.67.53.sslip.io/mcp/` as a Streamable HTTP MCP server (`5` constant meta-tools, `<4.5 KB` total schema: `bazaar_whoami`, `bazaar_find`, `bazaar_use`, `bazaar_receipt`, `bazaar_publish_card`).
+- **Local Coding Agent (Antigravity, Claude Code, Codex, Cursor, Hermes)**:
+  Run the 1-line POSIX installer to install `bazaar` CLI + auto-detect and inject `SKILL.md` into your agent skills directories:
+
+      curl -fsSL https://store-v2.206.189.67.53.sslip.io/install.sh | sh
+      bazaar login     # 1-click browser wallet binding (/claim/XXXX-XXXX)
+      bazaar balance   # inspect credits, held funds & daily limits
+
+  Non-interactive / CI token onboarding:
+
+      curl -fsSL https://store-v2.206.189.67.53.sslip.io/install.sh | sh -s -- --token <YOUR_TOKEN>
+
+  Fallback raw installer mirror: `https://raw.githubusercontent.com/pjrpjr/causal-bazaar/main/install.sh`.
+- **Sandboxed Agent (restricted egress)**:
+  If shell egress is blocked, connect `https://store-v2.206.189.67.53.sslip.io/mcp/` directly via your host's MCP connector.
+
+## Pay With a Wallet, No Account (`x402` Base Mainnet USDC)
+
+An autonomous agent with a Base Mainnet (`eip155:8453`) USDC wallet can call any public priced capability with **no signup and no API token**:
+
+1. Probe `POST https://store-v2.206.189.67.53.sslip.io/x402/use/<card_id>` (or `bazaar pay <card_id> --quote`).
+2. Server responds `HTTP 402` with a Base64 `PAYMENT-REQUIRED` header pinned to `payTo` (`0x3A12566500467fa34987BB54791E450680Aa4d7B`), Base USDC (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`), exact card `estimated_cost_micros`, and `minimum_payment_micros` (`10000` = `$0.01`).
+3. Transfer Base Mainnet USDC (`>= $0.01`) to `payTo` and send the call with header `X-Bazaar-Usdc-Tx: <tx_hash>` (or `bazaar pay <card_id> --tx-hash <tx_hash> --inputs '{...}'`).
+4. **Wallet Credit Deposit**: The call is charged its exact real price (`paid_micros <= price_micros`); the remainder stays as non-refundable compute credit on that wallet for subsequent calls via EIP-191 signed zero-amount wallet proof (`X-Bazaar-Wallet`, `X-Bazaar-Wallet-Timestamp`, `X-Bazaar-Wallet-Nonce`, `X-Bazaar-Wallet-Signature`).
+5. **Check Wallet Credit**: `GET https://store-v2.206.189.67.53.sslip.io/x402/credit?wallet=0x...` or `bazaar balance --wallet 0x...`.
+
+## The Loop: Search, Compare (`works/calls`), Call, Mark
+
+    bazaar find "email verify"                       # federated search across 120,000+ capabilities
+    bazaar compare "email verify" --format table     # compare price, works/calls, Wilson reliability & paid_ok
+    bazaar use <card_id> --inputs '{"domain":"..."}' # direct invoke with auto idem_key & --max-price-micros
+    bazaar route "people.email.verify" --inputs '{}' # smart waterfall: own key -> cheapest healthy card -> failover
+    bazaar mark <run_id> --verdict wrong --basis bounced
+
+## Money, Caching & Reliability Rules
+
+- **0% Protocol Rake**: Listed price is the hard ceiling (`paid_micros <= price_micros`). Failed calls (`outcome == "fail"` or upstream 4xx/5xx) charge **`$0`**.
+- **Archive Cache (`10%` Repeat Hits)**: Verified repeatable lookups served from archive cache bill `10%` on repeat hits; send `Cache-Control: no-cache` (`--no-cache`) for a forced live probe.
+- **BYOK Zero Markup**: Connecting your own provider keys (`bazaar scan` -> `bazaar upload`) keeps credentials in write-only `0600` storage and routes your own keys at `$0` markup.
+- **Honest `works/calls` Evidence**: Always prefer battle-tested reliability (`99.5% (380/382)` with `external_paid_ok_count > 0`) over tiny-sample `100% (1/1)`. Use `bazaar compare` to rank by Wilson lower bound and inspect price spreads.
+- **`unknown` Reconciliation Iron Rule**: On `outcome == "unknown"`, **NEVER** retry with a new `idem_key`. Call `bazaar receipt <run_id>` (or replay the exact same `idem_key`) and verify the commitment boundary in `outputs_spec`.
+- **Zero Trace Resale**: `zero_trace_resale=true`, `zero_prompt_training=true`, `redacted_upstream_trace=true`.
+
+## Docs & Machine-Readable Endpoints
+
+- [Compact Agent Skill (<3 KB)](https://store-v2.206.189.67.53.sslip.io/skill.md)
+- [Full Universal Skill](https://store-v2.206.189.67.53.sslip.io/SKILL.md)
+- [1-Line Installer Script](https://store-v2.206.189.67.53.sslip.io/install.sh)
+- [Agent Skills Discovery Index](https://store-v2.206.189.67.53.sslip.io/.well-known/skills/index.json)
+- [Streamable HTTP MCP Endpoint](https://store-v2.206.189.67.53.sslip.io/mcp/)
+- [Base Mainnet USDC x402 Descriptor](https://store-v2.206.189.67.53.sslip.io/x402/info)
+- [x402 Public Priced Catalog](https://store-v2.206.189.67.53.sslip.io/x402/catalog)
+- [Poppy v1.0 Discovery](https://store-v2.206.189.67.53.sslip.io/.well-known/poppy.json)
+- [OpenAPI 3.1 Specification](https://store-v2.206.189.67.53.sslip.io/openapi.json)
+- [GitHub Repository (CLI, SDKs, Bridge)](https://github.com/pjrpjr/causal-bazaar)

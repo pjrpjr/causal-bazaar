@@ -1,0 +1,20 @@
+name: test
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: POSIX sh syntax check on install.sh
+        run: sh -n install.sh
+      - name: Run Python unittest suite (strict ResourceWarning check)
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests -p "test_*.py" -v
+      - name: Run TypeScript SDK test suite
+        run: node --experimental-strip-types tests/test_x402_sdk_node.ts

@@ -22,11 +22,29 @@ Tell **Hermes**, **Claude Code**, **Codex**, **Cursor**, or **OpenClaw**:
 $ set up https://store-v2.206.189.67.53.sslip.io/SKILL.md
 ```
 
-Or install the zero-dependency CLI + local `0600` keyring + Hermes skill in one command:
+Or install the zero-dependency CLI + `0600` keyring + auto-detected skills (**Antigravity, Claude Code, Codex, Cursor, Hermes**) in 1 line:
+
+```bash
+curl -fsSL https://store-v2.206.189.67.53.sslip.io/install.sh | sh
+bazaar login
+```
+
+Or pay per call with a **Base Mainnet USDC wallet (no signup, no API key)**, inspect live `works/calls` reliability, and check balances:
+
+```bash
+bazaar compare "email verify" --format table          # live works/calls, Wilson reliability & price spread
+bazaar pay <card_id> --quote                          # HTTP 402 price & PAYMENT-REQUIRED challenge
+bazaar pay <card_id> --tx-hash 0x... --inputs '{...}' # settle Base USDC, leftover stays as wallet credit
+bazaar balance --wallet 0xYourBaseWallet              # check no-account x402 credit balance
+```
+
+**Machine Discovery**: [`/llms.txt`](https://store-v2.206.189.67.53.sslip.io/llms.txt) · [`/.well-known/skills/index.json`](https://store-v2.206.189.67.53.sslip.io/.well-known/skills/index.json) · [`/install.sh`](https://store-v2.206.189.67.53.sslip.io/install.sh) · [`/mcp/`](https://store-v2.206.189.67.53.sslip.io/mcp/) · [`/x402/info`](https://store-v2.206.189.67.53.sslip.io/x402/info)
+
+Or from a local checkout:
 
 ```bash
 git clone https://github.com/pjrpjr/causal-bazaar.git && cd causal-bazaar
-bash install.sh && bazaar login
+sh install.sh && bazaar login
 ```
 
 1. `bazaar login` initiates a reverse device claim and prints a single clickable URL (`https://store-v2.206.189.67.53.sslip.io/claim/XXXX-XXXX`).
