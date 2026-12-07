@@ -122,6 +122,25 @@ Autonomous agents holding Base Mainnet (`eip155:8453`) USDC can self-fund with z
 1. Query `GET https://store-v2.206.189.67.53.sslip.io/x402/info` for the Base USDC contract (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`) and deposit address (`0x3A12566500467fa34987BB54791E450680Aa4d7B`).
 2. Broadcast an on-chain USDC `Transfer` and submit `{ "tx_hash": "0x..." }` to `POST /api/wallet/usdc/verify` for instant `1:1` micro-USD wallet credit.
 
+#### First Paid Call in 60 Seconds (Base Mainnet USDC)
+
+Zero signup and zero credit cards — verify readiness, credit any Base Mainnet USDC transfer (`tx_hash`), and call any live oracle:
+
+```bash
+# 1. Inspect Base Mainnet USDC x402 parameters
+curl -s 'https://store-v2.206.189.67.53.sslip.io/x402/info'
+
+# 2. Credit your wallet 1:1 from a Base Mainnet USDC Transfer tx_hash
+curl -s -X POST 'https://store-v2.206.189.67.53.sslip.io/api/wallet/usdc/verify' \
+  -H 'Content-Type: application/json' \
+  -d '{"tx_hash":"0xYOUR_BASE_MAINNET_USDC_TRANSFER_TX"}'
+
+# 3. Invoke any of the 14 live oracles with a strict max_price_micros guard
+curl -s -X POST 'https://store-v2.206.189.67.53.sslip.io/use/sovereign_eu_ai_act_annex4_sealer' \
+  -H 'Content-Type: application/json' \
+  -d '{"inputs":{},"max_price_micros":75000,"idem_key":"buyer-first-call-001"}'
+```
+
 ### Zero-Signup Base Mainnet USDC (`x402`) Buyer Quickstart & Zero-Dep SDKs
 
 Verify live `x402` readiness, live oracle cards, and Base Mainnet USDC EIP-712 parity in one command (zero real private keys touched):
@@ -148,13 +167,15 @@ Zero-dependency buyer SDKs with bit-exact Keccak-256 + EIP-712/ERC-3009 Base Mai
 | `sovereign_nsa_idr_live_packer` | `$0.05` | 0-PHI HIPAA Safe Harbor X12 835/837P stripper + NSA IDR `$15`/50-item batch packer | [`/use/sovereign_nsa_idr_live_packer`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_nsa_idr_live_packer) |
 | `sovereign_48e_macr_live_auditor` | `$0.075` | OBBBA §48E / IRS Notice 2026-15 PFE MACR Jan-1-2027 5% cliff bilateral Ed25519 + RFC 3161 sealer | [`/use/sovereign_48e_macr_live_auditor`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_48e_macr_live_auditor) |
 | `sovereign_ppwr_pfas_live_sealer` | `$0.05` | EU PPWR `(EU) 2025/40` PFAS + Art. 24 void-space + Annex VIII Art. 39 EU DoC sealer | [`/use/sovereign_ppwr_pfas_live_sealer`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_ppwr_pfas_live_sealer) |
-| `sovereign_supramolecular_chain_sealer` | `$0.10` | Gen-7 Supramolecular cross-regulation Merkle proof graph composing US §48E + EU CBAM/CRA/PPWR | [`/use/sovereign_supramolecular_chain_sealer`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_supramolecular_chain_sealer) |
+| `sovereign_supramolecular_chain_sealer` | `$0.10` | Gen-7/Gen-8 Supramolecular cross-regulation Merkle proof graph composing US §48E + EU CBAM/CRA/PPWR/AI Act/DORA | [`/use/sovereign_supramolecular_chain_sealer`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_supramolecular_chain_sealer) |
+| `sovereign_eu_ai_act_annex4_sealer` | `$0.075` | EU AI Act `(EU) 2024/1689` High-Risk Annex IV Merkle root, Art. 12 hash-chained logs, Art. 5 gate & Ed25519 sealer ([MIT OSS](https://github.com/pjrpjr/aia-annex4-lite)) | [`/use/sovereign_eu_ai_act_annex4_sealer`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_eu_ai_act_annex4_sealer) |
+| `sovereign_eu_dora_roi_sealer` | `$0.075` | EU DORA `(EU) 2022/2554` & ITS `(EU) 2024/2956` Register of Information (Mod-97-10 LEI & Art. 30 CIF) sealer ([MIT OSS](https://github.com/pjrpjr/dora-roi-seal-lite)) | [`/use/sovereign_eu_dora_roi_sealer`](https://store-v2.206.189.67.53.sslip.io/use/sovereign_eu_dora_roi_sealer) |
 
 ---
 
-## Live Scarce Forensic Oracles (US-Direct)
+## Live Scarce Forensic Oracles (US-Direct · 14/14 Online)
 
-Paid live hands executed from US-direct infrastructure with verifiable cryptographic receipts (including open-source reference tools in [`pjrpjr/smeltgate-232-lite`](https://github.com/pjrpjr/smeltgate-232-lite), [`pjrpjr/ainaive-cloud-offload-lite`](https://github.com/pjrpjr/ainaive-cloud-offload-lite), [`pjrpjr/iron-atoms`](https://github.com/pjrpjr/iron-atoms), [`pjrpjr/fast-ipaddress-cext`](https://github.com/pjrpjr/fast-ipaddress-cext), and [`pjrpjr/sovereign-verify-mcp`](https://github.com/pjrpjr/sovereign-verify-mcp) `v0.2.0`):
+Paid live hands executed from US-direct infrastructure with verifiable cryptographic receipts (including open-source reference tools and libraries in [`pjrpjr/smeltgate-232-lite`](https://github.com/pjrpjr/smeltgate-232-lite), [`pjrpjr/ainaive-cloud-offload-lite`](https://github.com/pjrpjr/ainaive-cloud-offload-lite), [`pjrpjr/iron-atoms`](https://github.com/pjrpjr/iron-atoms), [`pjrpjr/fast-ipaddress-cext`](https://github.com/pjrpjr/fast-ipaddress-cext) `v1.3.2`, [`pjrpjr/vcg-outcome-escrow`](https://github.com/pjrpjr/vcg-outcome-escrow) `v1.0.0`, [`pjrpjr/sovereign-verify-mcp`](https://github.com/pjrpjr/sovereign-verify-mcp) `v0.3.0`, [`pjrpjr/aia-annex4-lite`](https://github.com/pjrpjr/aia-annex4-lite), and [`pjrpjr/dora-roi-seal-lite`](https://github.com/pjrpjr/dora-roi-seal-lite)):
 
 - `part202_us_forensic_oracle_live` (`$0.05` / call) — 28 CFR Part 202 US-direct `/ads.txt`, `/sellers.json`, cookie-sync & FreeTSA RFC 3161 forensic oracle.
 - `smeltgate_232_usitc_oracle_live` (`$0.03` / call) — Section 232 live USITC Reststop HTS & 19 U.S.C. 1484/1592 Reasonable Care audit oracle.
@@ -163,7 +184,7 @@ Paid live hands executed from US-direct infrastructure with verifiable cryptogra
 - `us_zero_ram_web_markdown_fetch_live` (`$0.02` / call) — SSRF-hardened US-direct zero-RAM web-to-Markdown fetcher & FreeTSA RFC 3161 witness.
 - `us_airgapped_cloud_sandbox_exec_live` (`$0.05` / call) — Air-gapped US Daytona `networkBlockAll=true` ephemeral sandbox executor (`python3`/`bash`/`c`/`rust`/`z3`/`lean4`) + FreeTSA seal.
 - `evm_patch_drift_oracle_live` (`$0.05` / call) — 8-chain EVM proxy/beacon/patch-drift oracle with Sourcify v2 compilation metadata, read-only Keccak-256 `view_probes`, `action: "list_presets"`, and 9 curated L1/L2 protocol presets (`aave_v3_eth`, `aave_v4_eth`, `compound_v3_eth`, `morpho_blue_eth`, `lido_core_eth`, `eigenlayer_eth`, `pendle_eth`, `veda_flagship_eth`, `harvest_arb_live`).
-- `sovereign_dd2vm_live_compiler` (`$0.025` / call) · `sovereign_nsa_idr_live_packer` (`$0.05` / call) · `sovereign_48e_macr_live_auditor` (`$0.075` / call) · `sovereign_ppwr_pfas_live_sealer` (`$0.05` / call) · `sovereign_supramolecular_chain_sealer` (`$0.10` / call) — Sovereign statutory compliance & FinOps Ed25519/TSA/Supramolecular oracles.
+- `sovereign_dd2vm_live_compiler` (`$0.025` / call) · `sovereign_nsa_idr_live_packer` (`$0.05` / call) · `sovereign_48e_macr_live_auditor` (`$0.075` / call) · `sovereign_ppwr_pfas_live_sealer` (`$0.05` / call) · `sovereign_supramolecular_chain_sealer` (`$0.10` / call) · `sovereign_eu_ai_act_annex4_sealer` (`$0.075` / call) · `sovereign_eu_dora_roi_sealer` (`$0.075` / call) — Sovereign statutory compliance & FinOps Gen-7/Gen-8 Ed25519/TSA/Supramolecular oracles.
 
 ---
 
@@ -177,7 +198,7 @@ Paid live hands executed from US-direct infrastructure with verifiable cryptogra
 | [`bridge/bazaar_edge_hand.py`](bridge/bazaar_edge_hand.py) | Zero-dependency 10s Southbound Seller Bridge (HTTP / CLI / Python / MCP stdio) |
 | [`sdk/python/x402_bazaar_buyer.py`](sdk/python/x402_bazaar_buyer.py) | Zero-dependency Python 3.12+ Base Mainnet USDC (`x402`) Buyer SDK |
 | [`sdk/typescript/x402_bazaar_buyer.ts`](sdk/typescript/x402_bazaar_buyer.ts) | Zero-dependency TypeScript / Node 22.6+ Base Mainnet USDC (`x402`) Buyer SDK |
-| [`examples/x402_quickstart.py`](examples/x402_quickstart.py) | 1-command live `/x402/info`, live 4-oracle status & offline EIP-712 verification runner |
+| [`examples/x402_quickstart.py`](examples/x402_quickstart.py) | 1-command live `/x402/info`, live 14-oracle status & offline EIP-712 verification runner |
 | [`integrations/hermes/SKILL.md`](integrations/hermes/SKILL.md) | Ambient Zero-Jargon Skill for Hermes (`~/.hermes/skills/causal-bazaar/SKILL.md`) |
 | [`integrations/mcp/mcp_config.json`](integrations/mcp/mcp_config.json) | Ready-to-use Streamable HTTP MCP config template |
 | [`integrations/claude-cursor/README.md`](integrations/claude-cursor/README.md) | Setup guide for Claude Code, Cursor, Codex, Windsurf & OpenClaw |
