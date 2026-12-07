@@ -303,7 +303,7 @@ fetch_remote_file() {
     python3 -c '
 import sys, urllib.request
 url, dest = sys.argv[1], sys.argv[2]
-req = urllib.request.Request(url, headers={"User-Agent": "causal-bazaar-installer/2.3.0"})
+req = urllib.request.Request(url, headers={"User-Agent": "causal-bazaar-installer/2.4.0"})
 with urllib.request.urlopen(req, timeout=30) as resp:
     data = resp.read()
 if not data:

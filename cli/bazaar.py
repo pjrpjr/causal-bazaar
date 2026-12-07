@@ -50,7 +50,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-CLI_VERSION = "2.3.0"
+CLI_VERSION = "2.4.0"
 DEFAULT_STORE_URL = "https://bazaar.fastmesh.dev"
 DEFAULT_KEYRING_DIR = str(Path.home() / ".causal-store-v2")
 DEFAULT_BEARER_ENV_VAR = "BAZAAR_API_KEY"
