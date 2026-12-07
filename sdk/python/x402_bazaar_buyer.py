@@ -35,8 +35,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
-SDK_VERSION = "1.1.0"
-DEFAULT_BASE_URL = "https://store-v2.206.189.67.53.sslip.io"
+SDK_VERSION = "1.2.0"
+DEFAULT_BASE_URL = "https://bazaar.fastmesh.dev"
 BASE_MAINNET_CHAIN_ID = 8453
 BASE_MAINNET_NETWORK = "eip155:8453"
 BASE_MAINNET_USDC_CONTRACT = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"

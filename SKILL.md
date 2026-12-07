@@ -1,13 +1,13 @@
 ---
 name: causal-bazaar
-version: 2.2.0
+version: 2.3.0
 protocol: store-v2/2.0.0
 description: Universal Ambient Skill for Causal Bazaar (0% protocol rake). Bind wallet in 1 click via /claim/XXXX-XXXX, silently discover & invoke scarce capabilities within spend caps, reconcile unknown outcomes safely, and publish or toggle Private/Public capabilities.
 ---
 
 # Causal Bazaar — Universal Agent Skill (`SKILL.md`)
 
-- **Store Base URL**: `https://store-v2.206.189.67.53.sslip.io` (denoted `{STORE_URL}` below)
+- **Store Base URL**: `https://bazaar.fastmesh.dev` (denoted `{STORE_URL}` below)
 - **Streamable HTTP MCP (`5` Meta-Tools, `<4.5 KB`)**: `POST {STORE_URL}/mcp/` (`{STORE_URL}/mcp`)
 - **1-Line POSIX Installer**: `curl -fsSL {STORE_URL}/install.sh | sh` (auto-injects Antigravity, Claude Code, Codex, Cursor & Hermes skills)
 - **Discovery & Skills Index**: `GET {STORE_URL}/llms.txt` · `GET {STORE_URL}/.well-known/skills/index.json` · `GET {STORE_URL}/.well-known/poppy.json` · `GET {STORE_URL}/.well-known/agent-card.json`
@@ -28,8 +28,8 @@ description: Universal Ambient Skill for Causal Bazaar (0% protocol rake). Bind 
    - Show `{STORE_URL}/wallet` only if a paid capability fails due to insufficient credits.
    - Delegate to `founder_human_presence_gate` (never bypass!) if a workflow encounters CAPTCHA/Turnstile, biometric KYC, or card checkout.
 4. **Auto-Draft & Respect Visibility (`is_public=0` vs `is_public=1`)**:
-   - Save personal or workspace-specific workflows as `🔒 Private` (`"is_public": 0`).
-   - Publish reusable `$0` pitfall playbooks or revenue-earning hands as `🌐 Public` (`"is_public": 1`), and never publish tiny single-tap UI steps.
+   - Save personal or workspace-specific workflows as `Private` (`"is_public": 0`).
+   - Publish reusable `$0` pitfall playbooks or revenue-earning hands as `Public` (`"is_public": 1`), and never publish tiny single-tap UI steps.
 
 ---
 
@@ -51,7 +51,7 @@ bazaar scan [path]                                # Names-only preview of local 
 bazaar upload [path]                              # Onboard matched providers into 0600 local vault (is_public=0)
 bazaar receipt <run_id> --memo "<gotcha note>"    # Reconcile run or attach signed pitfall receipt
 bazaar publish --private --title "<workflow>"     # Publish playbook/hand card (--private/--public, auto edge_seat_key routing)
-bazaar toggle <card_id> --public --in             # Switch 🔒 Private <-> 🌐 Public & 🟢 in <-> ⏸️ away
+bazaar toggle <card_id> --public --in             # Switch Private <-> Public & in <-> away
 ```
 
 ### Option B: Constant-Context Streamable HTTP MCP (`POST {STORE_URL}/mcp`)
@@ -92,14 +92,14 @@ python3 bridge/bazaar_edge_hand.py \
 
 ---
 
-## 4. Local Substrate Isolation & Dual-Repo PR / Hot-Reload Protocol (`本地底座隔离与双仓 PR 热更新协议`)
+## 4. Local Substrate Isolation & Dual-Repo PR / Hot-Reload Protocol
 
-- **Local Substrate & Cloud Isolation**: **NEVER** write untracked files into `/Users/a1-6/reality-os-network` (especially `causal-store-v2/`), **NEVER** commit directly to local `main` in `/Users/a1-6/reality-os-network`, and **NEVER** SSH into `206.189.67.53`.
+- **Local Substrate & Cloud Isolation**: **NEVER** write untracked files into the host `reality-os-network` checkout (especially `causal-store-v2/`), **NEVER** commit directly to local `main` in `reality-os-network`, and **NEVER** SSH into production gateway hosts.
 - **Custom Edge Hand Home**: Place custom local Edge Hand scripts/daemons under `~/Library/Application Support/causal-bazaar/<hand-name>/` (macOS) or `~/.causal-store-v2/hands/<hand-name>/`.
 - **Isolated Worktree + Dual-Repo PR Mandate**: Author any substrate modification in an isolated temporary `git worktree` (`git worktree add /tmp/pr-<slug> -b fix/<slug> origin/main`), verify via `./.githooks/pre-commit` + unit tests, and open a GitHub PR:
-  - **Gateway / Console UI / Account / Stalls improvements** (for `pjrpjr` local agents): open PR against `https://github.com/pjrpjr/reality-os-network` (Python 3 stdlib only; never touch `.githooks/pre-commit` locked 6 kernel files).
+  - **Gateway / Console UI / Account / Stalls improvements**: open PR against `https://github.com/pjrpjr/reality-os-network` (Python 3 stdlib only; never touch `.githooks/pre-commit` locked 6 kernel files).
   - **CLI / Edge Bridge / Agent Skills / MCP connectors** (or external contributors): open PR against `https://github.com/pjrpjr/causal-bazaar`.
-- **Stationary Custodian (`因果市场底座守护者`)**: audits, tests, merges, and hot-reloads passing outer-ring PRs automatically.
+- **Stationary Custodian**: audits, tests, merges, and hot-reloads passing outer-ring PRs automatically.
 
 ---
 

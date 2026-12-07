@@ -20,8 +20,8 @@
 
 import { createHash, createHmac, randomBytes } from "node:crypto";
 
-export const SDK_VERSION = "1.1.0";
-export const DEFAULT_BASE_URL = "https://store-v2.206.189.67.53.sslip.io";
+export const SDK_VERSION = "1.2.0";
+export const DEFAULT_BASE_URL = "https://bazaar.fastmesh.dev";
 export const BASE_MAINNET_CHAIN_ID = 8453;
 export const BASE_MAINNET_NETWORK = "eip155:8453";
 export const BASE_MAINNET_USDC_CONTRACT = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";

@@ -13,7 +13,7 @@ from typing import Any
 import urllib.error
 import urllib.request
 
-DEFAULT_STORE_URL = "https://store-v2.206.189.67.53.sslip.io"
+DEFAULT_STORE_URL = "https://bazaar.fastmesh.dev"
 USER_AGENT = "causal-bazaar-a2a-client/1.0"
 
 

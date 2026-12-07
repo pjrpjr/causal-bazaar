@@ -1,10 +1,10 @@
 #!/usr/bin/env sh
 # Causal Bazaar 1-line zero-dependency installer (POSIX sh).
-# Works both piped (`curl -fsSL https://store-v2.206.189.67.53.sslip.io/install.sh | sh`)
+# Works both piped (`curl -fsSL https://bazaar.fastmesh.dev/install.sh | sh`)
 # and from a local checkout (`sh install.sh` or `bash install.sh`).
 set -eu
 
-STORE_URL="${BAZAAR_STORE_URL:-https://store-v2.206.189.67.53.sslip.io}"
+STORE_URL="${BAZAAR_STORE_URL:-https://bazaar.fastmesh.dev}"
 RAW_BASE_URL="${BAZAAR_RAW_BASE_URL:-https://raw.githubusercontent.com/pjrpjr/causal-bazaar/main}"
 KEYRING_DIR="${BAZAAR_KEYRING_DIR:-$HOME/.causal-store-v2}"
 BIN_DIR="${BAZAAR_BIN_DIR:-$HOME/.local/bin}"
@@ -42,12 +42,12 @@ trap cleanup EXIT INT TERM
 usage() {
   cat <<'EOF'
 Usage:
-  curl -fsSL https://store-v2.206.189.67.53.sslip.io/install.sh | sh
-  curl -fsSL https://store-v2.206.189.67.53.sslip.io/install.sh | sh -s -- [options]
+  curl -fsSL https://bazaar.fastmesh.dev/install.sh | sh
+  curl -fsSL https://bazaar.fastmesh.dev/install.sh | sh -s -- [options]
   sh ./install.sh [options]
 
 Options:
-  --store-url <url>        Causal Bazaar URL (default: https://store-v2.206.189.67.53.sslip.io)
+  --store-url <url>        Causal Bazaar URL (default: https://bazaar.fastmesh.dev)
   --raw-base-url <url>     Remote bundle raw base URL when piped via curl | sh
   --keyring-dir <dir>      0600 keyring & runtime directory (default: ~/.causal-store-v2)
   --bin-dir <dir>          Directory for `bazaar` CLI symlink (default: ~/.local/bin)
@@ -303,7 +303,7 @@ fetch_remote_file() {
     python3 -c '
 import sys, urllib.request
 url, dest = sys.argv[1], sys.argv[2]
-req = urllib.request.Request(url, headers={"User-Agent": "causal-bazaar-installer/2.2.0"})
+req = urllib.request.Request(url, headers={"User-Agent": "causal-bazaar-installer/2.3.0"})
 with urllib.request.urlopen(req, timeout=30) as resp:
     data = resp.read()
 if not data:

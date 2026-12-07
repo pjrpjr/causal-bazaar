@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "x402-bazaar-buyer"
-version = "1.1.0"
+version = "1.2.0"
 description = "Zero-dependency Python x402 Base Mainnet USDC Paid-Card Buyer SDK for Causal Bazaar (store-v2)"
 requires-python = ">=3.12"
 dependencies = []

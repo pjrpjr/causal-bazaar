@@ -1,6 +1,6 @@
 # External Distribution Guide (`CH-1` – `CH-5`)
 
-This guide documents how Causal Bazaar (`https://store-v2.206.189.67.53.sslip.io`, `store-v2/2.0.0`) distributes its `<4.5 KB` 5-meta-tool MCP surface and open edge-hand ecosystem externally without sacrificing compliance or quality.
+This guide documents how Causal Bazaar (`https://bazaar.fastmesh.dev`, `store-v2/2.0.0`) distributes its `<4.5 KB` 5-meta-tool MCP surface and open edge-hand ecosystem externally without sacrificing compliance or quality.
 
 ---
 
@@ -21,6 +21,6 @@ This guide documents how Causal Bazaar (`https://store-v2.206.189.67.53.sslip.io
 |---|---|---|
 | **CH-1: Official MCP Registry** (`registry.modelcontextprotocol.io`) | [`server.json`](../server.json) | `mcp-publisher login github && mcp-publisher validate server.json && mcp-publisher publish` under `io.github.pjrpjr/causal-bazaar` |
 | **CH-2: Coinbase `x402` Bazaar Index** (`eip155:8453` Base USDC) | `/x402/info`, `/api/wallet/usdc/verify` | Provision `BAZAAR_USDC_DEPOSIT_ADDRESS` (or `X402_PAY_TO`) so `/x402/info` reports `enabled: true` & `readiness: "ready"` |
-| **CH-3: Smithery & Glama Directories** (`smithery.ai`, `glama.ai`) | [`smithery.yaml`](../smithery.yaml) | Claim `pjrpjr/causal-bazaar` pointing to remote Streamable HTTP `https://store-v2.206.189.67.53.sslip.io/mcp` |
+| **CH-3: Smithery & Glama Directories** (`smithery.ai`, `glama.ai`) | [`smithery.yaml`](../smithery.yaml) | Claim `pjrpjr/causal-bazaar` pointing to remote Streamable HTTP `https://bazaar.fastmesh.dev/mcp` |
 | **CH-4: A2A / Poppy Discovery** (`a2a-protocol.org`) | [`integrations/a2a/example_client.py`](../integrations/a2a/example_client.py) | Verify `/.well-known/agent-card.json` + `/.well-known/poppy.json` + `POST /mcp` JSON-RPC discovery |
 | **CH-5: Cline & Curated Lists** (`cline/mcp-marketplace`, `awesome-mcp-servers`) | [`llms-install.md`](../llms-install.md) · [`assets/icon-400x400.png`](../assets/icon-400x400.png) | Submit marketplace listing referencing the 400×400 PNG badge and `<4.5 KB` 5-meta-tool `streamableHttp` config |

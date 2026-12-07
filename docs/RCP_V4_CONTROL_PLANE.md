@@ -28,18 +28,18 @@ In production behind Nginx (`{STORE_URL}`), human sovereignty routes authenticat
 
 ```bash
 # Inspect Control Plane health, metrics, templates, or human-owned policies/identities
-python3 cli/bazaar.py control health --control-url https://store-v2.206.189.67.53.sslip.io
-python3 cli/bazaar.py control policies --control-url https://store-v2.206.189.67.53.sslip.io --cookie-session "$BAZAAR_COOKIE_SESSION"
+python3 cli/bazaar.py control health --control-url https://bazaar.fastmesh.dev
+python3 cli/bazaar.py control policies --control-url https://bazaar.fastmesh.dev --cookie-session "$BAZAAR_COOKIE_SESSION"
 
 # Execute an action (returns exit code 0 for both HTTP 200 and HTTP 202 awaiting_approval)
 python3 cli/bazaar.py execute card.issue \
-  --control-url https://store-v2.206.189.67.53.sslip.io \
+  --control-url https://bazaar.fastmesh.dev \
   --identity-id idn_example \
   --mandate-id mnd_example \
   --payload-json '{"channel":"kongfubear","limit_micros":8000000}'
 
 # Poll one approval ID (agent or human) or list pending queue (human session)
-python3 cli/bazaar.py approvals --approval-id apr_example --control-url https://store-v2.206.189.67.53.sslip.io
+python3 cli/bazaar.py approvals --approval-id apr_example --control-url https://bazaar.fastmesh.dev
 python3 cli/bazaar.py approvals --status awaiting_approval --cookie-session "$BAZAAR_COOKIE_SESSION"
 
 # Human-only resolution (strictly never sends Agent Bearer token; use --human-session only on local loopback dev hub)
@@ -49,7 +49,7 @@ python3 cli/bazaar.py deny apr_example --note "rejected by owner" --cookie-sessi
 
 ---
 
-## 3. 给 `causal-bazaar` / 底座守护者维护者的接管与推进清单（Maintainer Rollout Handoff）
+## 3. Maintainer Rollout Handoff (`causal-bazaar` & `reality-os-network`)
 
 Please audit, merge, deploy, and advance Stage 1 -> Stage 2 across the dual-repo PR stack in order:
 

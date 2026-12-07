@@ -11,7 +11,7 @@ Subcommands:
   - use       Invoke a capability with automatic idem_key & spend ceiling
   - receipt   Reconcile unknown runs or attach signed qualitative pitfall memos
   - publish   Publish a $0 proven playbook, dead-end warning, or live edge hand
-  - toggle    Flip capabilities between 🔒 Private, 🌐 Public, 🟢 Online & ⏸️ Paused
+  - toggle    Flip capabilities between Private, Public, Online & Paused
   - mount     Mount any local HTTP / CLI / Python / MCP workflow in 10 seconds
   - route     Execute capability waterfall (`route:<cap>`) with Confirm / Domain-Match
   - mark      Submit post-hoc buyer factual mark (`wrong` / `partial` / `confirmed`)
@@ -50,8 +50,8 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-CLI_VERSION = "2.2.0"
-DEFAULT_STORE_URL = "https://store-v2.206.189.67.53.sslip.io"
+CLI_VERSION = "2.3.0"
+DEFAULT_STORE_URL = "https://bazaar.fastmesh.dev"
 DEFAULT_KEYRING_DIR = str(Path.home() / ".causal-store-v2")
 DEFAULT_BEARER_ENV_VAR = "BAZAAR_API_KEY"
 
@@ -1911,7 +1911,7 @@ def _cmd_publish(args: argparse.Namespace) -> int:
     if args.mechanism:
         mechanism_parts.append(args.mechanism.strip())
     if args.pitfalls:
-        mechanism_parts.append(f"[Pitfalls / 实证避坑]: {args.pitfalls.strip()}")
+        mechanism_parts.append(f"[Pitfalls]: {args.pitfalls.strip()}")
     mechanism = "\n".join(mechanism_parts) or title
 
     side_effects = (args.side_effects or "").strip()
@@ -2613,8 +2613,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_pub.add_argument("--side-effects", default="", help="External side effects")
     p_pub.add_argument("--dead-end", action="store_true", help="Mark as verified dead_end=1 so others avoid it")
     pub_vis = p_pub.add_mutually_exclusive_group()
-    pub_vis.add_argument("--private", action="store_true", help="Save as 🔒 Private capability (is_public=0)")
-    pub_vis.add_argument("--public", action="store_true", help="Publish as 🌐 Public capability (is_public=1)")
+    pub_vis.add_argument("--private", action="store_true", help="Save as Private capability (is_public=0)")
+    pub_vis.add_argument("--public", action="store_true", help="Publish as Public capability (is_public=1)")
     p_pub.add_argument(
         "--used-cards",
         nargs="+",
@@ -2635,8 +2635,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_toggle.add_argument("--card-id", dest="card_id_opt", action="append", default=[], help="Card ID (flag form)")
     p_toggle.add_argument("--hand-id", default="", help="Optional hand_id for presence toggle")
     vis_grp = p_toggle.add_mutually_exclusive_group()
-    vis_grp.add_argument("--private", action="store_true", help="Set 🔒 Private (is_public=0)")
-    vis_grp.add_argument("--public", action="store_true", help="Set 🌐 Public (is_public=1)")
+    vis_grp.add_argument("--private", action="store_true", help="Set Private (is_public=0)")
+    vis_grp.add_argument("--public", action="store_true", help="Set Public (is_public=1)")
     pres_grp = p_toggle.add_mutually_exclusive_group()
     pres_grp.add_argument("--in", "--online", dest="presence_in", action="store_true", help="Set hand presence_state='in'")
     pres_grp.add_argument("--away", "--pause", dest="presence_away", action="store_true", help="Set hand presence_state='away'")
@@ -2661,7 +2661,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_mount.add_argument("--hand-id", default="", help="Hand ID to register")
     p_mount.add_argument("--title", default="", help="Outcome-level capability quote title")
     p_mount.add_argument("--price-micros", type=int, default=None, help="Price in micro-USD (default: 0)")
-    p_mount.add_argument("--private", action="store_true", help="Mount as 🔒 Private capability (is_public=0)")
+    p_mount.add_argument("--private", action="store_true", help="Mount as Private capability (is_public=0)")
     p_mount.add_argument("--gate", default="03 设备", help="Gate category")
     p_mount.add_argument("--inputs-spec", default="", help="Inputs contract")
     p_mount.add_argument("--outputs-spec", default="", help="Outputs & unknown reconciliation spec")
