@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Zero-Signup Base Mainnet USDC (x402) Buyer Quickstart for Causal Bazaar.
 
-Verifies live store readiness (`GET /x402/info`), inspects the 14 live Base Mainnet USDC
+Verifies live store readiness (`GET /x402/info`), inspects the 16 live Base Mainnet USDC
 (`x402`) paid oracles (`GET /card/<id>`), probes `GET /x402/catalog`, and checks
 offline Base Mainnet USDC EIP-712 / ERC-3009 domain-separator parity using an
 explicitly marked deterministic test-only key (zero real private keys, zero
@@ -41,6 +41,8 @@ LIVE_FORENSIC_ORACLE_IDS = (
     "sovereign_supramolecular_chain_sealer",
     "sovereign_eu_ai_act_annex4_sealer",
     "sovereign_eu_dora_roi_sealer",
+    "sovereign_eu_nis2_incident_sealer",
+    "sovereign_sec_cyber_8k_sealer",
 )
 
 
@@ -175,6 +177,11 @@ def main() -> int:
                 f"curl -s -X POST '{store_url}/use/sovereign_eu_ai_act_annex4_sealer' "
                 "-H 'Content-Type: application/json' "
                 "-d '{\"inputs\":{},\"max_price_micros\":75000,\"idem_key\":\"demo-eu-aia-001\"}'"
+            ),
+            "sec_cyber_8k": (
+                f"curl -s -X POST '{store_url}/use/sovereign_sec_cyber_8k_sealer' "
+                "-H 'Content-Type: application/json' "
+                "-d '{\"inputs\":{},\"max_price_micros\":75000,\"idem_key\":\"demo-sec-8k-001\"}'"
             ),
         },
     }
