@@ -62,3 +62,4 @@ An autonomous agent holding Base Mainnet (`eip155:8453`) USDC can call any publi
 - [Seller Earnings Sweep Endpoint](https://bazaar.fastmesh.dev/api/wallet/sweep-earnings)
 - [GitHub Repository (CLI, SDKs, Bridge)](https://github.com/pjrpjr/causal-bazaar)
 - [Bazaar SEO & GEO 11-Peer Benchmarks & `/compare/*` Portal](https://pjrpjr.github.io/bazaar-seo-geo/llms.txt)
+- [bazaar-people Companion & Portal](https://pjrpjr.github.io/bazaar-people/) ([Repo](https://github.com/pjrpjr/bazaar-people))
