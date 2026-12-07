@@ -580,6 +580,17 @@ class HttpUpstreamAdapter(EdgeAdapter):
             out_err = err_parsed if isinstance(err_parsed, dict) else {"error": err_parsed}
             out_err.setdefault("ok", False)
             out_err.setdefault("http_status", err.code)
+            if str(out_err.get("outcome") or "").strip().lower() == "unknown":
+                return ExecutionResult(
+                    outcome="unknown",
+                    output=out_err,
+                    did=str(out_err.get("did") or f"upstream HTTP {self.method} {err.code} reported outcome=unknown"),
+                    pitfall_note=str(
+                        out_err.get("pitfall_note") or out_err.get("error") or f"http_upstream {err.code} unknown"
+                    )[:240],
+                    spend_micros=_extract_spend_micros(out_err),
+                    paid_micros=0,
+                )
             return ExecutionResult(
                 outcome="fail",
                 output=out_err,
@@ -802,6 +813,19 @@ class CommandAdapter(EdgeAdapter):
                 except ValueError:
                     err_payload["stdout"] = stdout_text.rstrip("\r\n")[:4000]
             err_payload.setdefault("error", stderr_text[:400] or f"command exited with code {rc}")
+            if str(err_payload.get("outcome") or "").strip().lower() == "unknown":
+                return ExecutionResult(
+                    outcome="unknown",
+                    output=err_payload,
+                    did=str(err_payload.get("did") or f"command exited {rc} with outcome=unknown"),
+                    pitfall_note=str(
+                        err_payload.get("pitfall_note")
+                        or err_payload.get("error")
+                        or f"exit code {rc} unknown"
+                    )[:240],
+                    spend_micros=_extract_spend_micros(err_payload),
+                    paid_micros=0,
+                )
             return ExecutionResult(
                 outcome="fail",
                 output=err_payload,
@@ -1203,7 +1227,7 @@ class McpStdioAdapter(EdgeAdapter):
         is_err = bool(res.get("isError", False))
         parsed_payload: dict[str, Any] | None = None
 
-        if isinstance(res.get("structuredContent"), dict):
+        if isinstance(res.get("structuredContent"), dict) and res["structuredContent"]:
             parsed_payload = dict(res["structuredContent"])
         elif isinstance(res.get("content"), list):
             texts = [
@@ -1763,6 +1787,7 @@ class EdgeHandBridge:
         self._prev_sigterm: Any = None
         self._signals_installed = False
         self._fulfilled_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._inflight_events: dict[str, threading.Event] = {}
         self._card_price_cache: dict[str, int] = {}
 
     @property
@@ -2077,7 +2102,9 @@ class EdgeHandBridge:
             "did": clean_did,
             "pitfall_note": clean_note,
         }
-        if exec_res.paid_micros is not None:
+        if outcome == "unknown":
+            payload["paid_micros"] = 0
+        elif exec_res.paid_micros is not None:
             price_cap = (
                 max(0, int(price_micros))
                 if price_micros is not None
@@ -2100,44 +2127,70 @@ class EdgeHandBridge:
             return {"ok": False, "error": "missing run_id"}
 
         active_spec, active_adapter = self._resolve_hand_target(event)
-        with self._state_lock:
-            cached_body = self._fulfilled_cache.get(run_id)
-            if cached_body is not None:
-                self._fulfilled_cache.move_to_end(run_id)
+        inflight_waiter: threading.Event | None = None
+        owns_inflight = False
+        while True:
+            with self._state_lock:
+                cached_body = self._fulfilled_cache.get(run_id)
+                if cached_body is not None:
+                    self._fulfilled_cache.move_to_end(run_id)
+                    break
+                inflight_waiter = self._inflight_events.get(run_id)
+                if inflight_waiter is None:
+                    inflight_waiter = threading.Event()
+                    self._inflight_events[run_id] = inflight_waiter
+                    owns_inflight = True
+                    break
+            inflight_waiter.wait(timeout=30.0)
         if cached_body is not None:
             fulfill_body = cached_body
         else:
-            raw_inputs = event.get("input")
-            inputs = dict(raw_inputs) if isinstance(raw_inputs, dict) else {}
-            raw_event_cap = event.get("max_cost_micros")
-            max_cost_micros = int(raw_event_cap or 0)
             try:
-                exec_res = active_adapter.execute(inputs, event)
-            except Exception as exc:
-                exec_res = ExecutionResult(
-                    outcome="fail",
-                    output={"ok": False, "error": f"{type(exc).__name__}: {exc}"},
-                    did=f"unhandled adapter error: {type(exc).__name__}",
-                    pitfall_note=f"{type(exc).__name__}: {exc}"[:240],
+                raw_inputs = event.get("input")
+                inputs = dict(raw_inputs) if isinstance(raw_inputs, dict) else {}
+                parsed_caps = [
+                    c
+                    for c in (
+                        _parse_opt_nonneg_int(event.get("max_cost_micros")),
+                        _parse_opt_nonneg_int(event.get("max_price_micros")),
+                    )
+                    if c is not None
+                ]
+                event_cap: int | None = min(parsed_caps) if parsed_caps else None
+                max_cost_micros = event_cap if event_cap is not None else 0
+                try:
+                    exec_res = active_adapter.execute(inputs, event)
+                except Exception as exc:
+                    exec_res = ExecutionResult(
+                        outcome="fail",
+                        output={"ok": False, "error": f"{type(exc).__name__}: {exc}"},
+                        did=f"unhandled adapter error: {type(exc).__name__}",
+                        pitfall_note=f"{type(exc).__name__}: {exc}"[:240],
+                    )
+                price_cap: int | None = None
+                if exec_res.paid_micros is not None:
+                    ev_card_id = str(event.get("card_id") or active_spec.card_id or "").strip()
+                    price_cap = self._resolve_price_cap(ev_card_id, max_cost_micros, active_spec=active_spec)
+                    if event_cap is not None:
+                        price_cap = min(price_cap, event_cap)
+                fulfill_body = self._build_safe_fulfill_payload(
+                    run_id,
+                    exec_res,
+                    max_cost_micros,
+                    price_micros=price_cap,
+                    active_spec=active_spec,
+                    active_adapter=active_adapter,
                 )
-            price_cap: int | None = None
-            if exec_res.paid_micros is not None:
-                ev_card_id = str(event.get("card_id") or active_spec.card_id or "").strip()
-                price_cap = self._resolve_price_cap(ev_card_id, max_cost_micros, active_spec=active_spec)
-                if raw_event_cap is not None and not isinstance(raw_event_cap, bool):
-                    price_cap = min(price_cap, max(0, max_cost_micros))
-            fulfill_body = self._build_safe_fulfill_payload(
-                run_id,
-                exec_res,
-                max_cost_micros,
-                price_micros=price_cap,
-                active_spec=active_spec,
-                active_adapter=active_adapter,
-            )
-            with self._state_lock:
-                self._fulfilled_cache[run_id] = fulfill_body
-                while len(self._fulfilled_cache) > 512:
-                    self._fulfilled_cache.popitem(last=False)
+                with self._state_lock:
+                    self._fulfilled_cache[run_id] = fulfill_body
+                    while len(self._fulfilled_cache) > 512:
+                        self._fulfilled_cache.popitem(last=False)
+            finally:
+                if owns_inflight and inflight_waiter is not None:
+                    with self._state_lock:
+                        if self._inflight_events.get(run_id) is inflight_waiter:
+                            self._inflight_events.pop(run_id, None)
+                    inflight_waiter.set()
 
         fst = 0
         fres: dict[str, Any] = {"ok": False}

@@ -400,7 +400,7 @@ def _call_mcp_tool(
         return code, True, {"ok": False, "mcp_error": resp["error"]}
     res = resp.get("result") if isinstance(resp.get("result"), dict) else {}
     is_err = bool(res.get("isError", False))
-    if isinstance(res.get("structuredContent"), dict):
+    if isinstance(res.get("structuredContent"), dict) and res["structuredContent"]:
         return code, is_err, dict(res["structuredContent"])
     content = res.get("content") if isinstance(res.get("content"), list) else []
     for block in content:
@@ -1027,6 +1027,76 @@ def _cmd_find(args: argparse.Namespace) -> int:
     return _emit(data, secrets_to_scrub=scrub, exit_code=(1 if is_err else 0))
 
 
+def _is_valid_idem_key(val: str) -> bool:
+    return bool(val) and len(val) <= 128 and not any(ch.isspace() or ord(ch) < 32 for ch in val)
+
+
+def _nested_receipt_node(payload: Any) -> dict[str, Any] | None:
+    if not isinstance(payload, dict):
+        return None
+    if isinstance(payload.get("receipt"), dict):
+        return payload["receipt"]
+    if isinstance(payload.get("run"), dict):
+        return payload["run"]
+    return None
+
+
+def _extract_payload_outcome(payload: Any) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    nested = _nested_receipt_node(payload)
+    for src in (payload, nested):
+        if not isinstance(src, dict):
+            continue
+        for field in ("outcome", "status"):
+            val = str(src.get(field) or "").strip().lower()
+            if val in ("ok", "fail", "unknown", "recipe", "away"):
+                return val
+    return ""
+
+
+def _can_retry_unauth_invocation(payload: Any) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    code = str(payload.get("code") or "").strip().lower()
+    if code in (
+        "exceeds_max_price_micros",
+        "exceeds_max_cost_micros",
+        "stale_price",
+        "price_changed",
+        "payment_required",
+    ):
+        return False
+    nested = _nested_receipt_node(payload)
+    for src in (payload, nested):
+        if not isinstance(src, dict):
+            continue
+        if src.get("run_id") or src.get("aborted_before_invoke") or src.get("reconciliation_warning"):
+            return False
+        if str(src.get("outcome") or "").strip().lower() in ("ok", "fail", "unknown"):
+            return False
+        if str(src.get("status") or "").strip().lower() in ("ok", "fail", "unknown", "recipe", "away"):
+            return False
+        for amt_k in ("charged_micros", "paid_micros", "spend_micros"):
+            raw_amt = src.get(amt_k)
+            if isinstance(raw_amt, (int, float)) and not isinstance(raw_amt, bool) and raw_amt > 0:
+                return False
+    return True
+
+
+def _check_receipt_run_id_consistency(expected_run_id: str, payload: Any) -> tuple[bool, str]:
+    if not isinstance(payload, dict):
+        return True, ""
+    nested = _nested_receipt_node(payload)
+    for src in (nested, payload):
+        if not isinstance(src, dict):
+            continue
+        returned = str(src.get("run_id") or "").strip()
+        if returned and returned != expected_run_id:
+            return False, returned
+    return True, ""
+
+
 def _cmd_use(args: argparse.Namespace) -> int:
     north, south = _store_urls(args)
     tok, scrub = _resolve_token(args)
@@ -1068,7 +1138,17 @@ def _cmd_use(args: argparse.Namespace) -> int:
     )
     http_wait_sec = max(30.0, float(eff_timeout_sec or 25.0) + 10.0)
 
-    idem_key = (args.idem_key or f"bazaar_{secrets.token_hex(8)}").strip()
+    if args.idem_key:
+        idem_key = args.idem_key.strip()
+        if not _is_valid_idem_key(idem_key):
+            return _emit(
+                {"ok": False, "code": "invalid_idem_key", "error": "--idem-key must be 1..128 non-whitespace ASCII/UTF-8 chars without control characters"},
+                secrets_to_scrub=scrub,
+                exit_code=2,
+            )
+    else:
+        idem_key = f"bazaar_{secrets.token_hex(8)}"
+
     tool_args: dict[str, Any] = {
         "card_id": bridged_catalog_id if bridged_catalog_id is not None else target_card_id,
         "inputs": effective_inputs,
@@ -1081,19 +1161,6 @@ def _cmd_use(args: argparse.Namespace) -> int:
     if args.trace_id:
         tool_args["trace_id"] = args.trace_id
 
-    def _can_retry_unauth(payload: Any) -> bool:
-        if not isinstance(payload, dict):
-            return False
-        if payload.get("run_id") or payload.get("aborted_before_invoke"):
-            return False
-        if str(payload.get("outcome") or "").strip().lower() in ("ok", "fail", "unknown"):
-            return False
-        for amt_k in ("charged_micros", "paid_micros", "spend_micros"):
-            raw_amt = payload.get(amt_k)
-            if isinstance(raw_amt, (int, float)) and not isinstance(raw_amt, bool) and raw_amt > 0:
-                return False
-        return True
-
     code, is_err, data = _call_mcp_tool(
         north,
         "bazaar_use",
@@ -1101,7 +1168,12 @@ def _cmd_use(args: argparse.Namespace) -> int:
         token=tok,
         timeout=http_wait_sec,
     )
-    if is_err and isinstance(data, dict) and data.get("code") == "unauthorized" and _can_retry_unauth(data):
+    if (
+        is_err
+        and isinstance(data, dict)
+        and (code == 401 or data.get("code") == "unauthorized")
+        and _can_retry_unauth_invocation(data)
+    ):
         fb_tok = _keyring_disk_fallback_token(args, tok)
         if fb_tok:
             tok = fb_tok
@@ -1134,7 +1206,7 @@ def _cmd_use(args: argparse.Namespace) -> int:
             extra_headers={"Idempotency-Key": idem_key},
             timeout=http_wait_sec,
         )
-        if r_code == 401 and _can_retry_unauth(r_data):
+        if r_code == 401 and _can_retry_unauth_invocation(r_data):
             fb_tok = _keyring_disk_fallback_token(args, tok)
             if fb_tok:
                 tok = fb_tok
@@ -1149,7 +1221,7 @@ def _cmd_use(args: argparse.Namespace) -> int:
         data = r_data if isinstance(r_data, dict) else {"ok": False, "data": r_data}
         is_err = r_code != 200 or not data.get("ok")
 
-    if isinstance(data, dict) and str(data.get("outcome") or "").strip().lower() == "unknown":
+    if _extract_payload_outcome(data) == "unknown":
         is_err = True
     if bridged_catalog_id is not None and isinstance(data, dict):
         data.setdefault("bridged_catalog_id", bridged_catalog_id)
@@ -1178,12 +1250,26 @@ def _cmd_receipt(args: argparse.Namespace) -> int:
             if args.did:
                 tool_args["did"] = args.did
         code, is_err, data = _call_mcp_tool(north, "bazaar_receipt", tool_args, token=tok)
-        if is_err and isinstance(data, dict) and data.get("code") == "unauthorized":
+        if is_err and isinstance(data, dict) and (code == 401 or data.get("code") == "unauthorized"):
             fb_tok = _keyring_disk_fallback_token(args, tok)
             if fb_tok:
                 tok = fb_tok
                 code, is_err, data = _call_mcp_tool(north, "bazaar_receipt", tool_args, token=tok)
         if code != 404:
+            if not is_err:
+                rid_ok, returned_rid = _check_receipt_run_id_consistency(run_id, data)
+                if not rid_ok:
+                    return _emit(
+                        {
+                            "ok": False,
+                            "code": "receipt_run_id_mismatch",
+                            "expected_run_id": run_id,
+                            "returned_run_id": returned_rid,
+                            "error": f"Receipt run_id mismatch: expected {run_id}, got {returned_rid}",
+                        },
+                        secrets_to_scrub=scrub,
+                        exit_code=1,
+                    )
             return _emit(data, secrets_to_scrub=scrub, exit_code=(1 if is_err else 0))
 
         # MCP route unavailable (404): read-only reconciliation falls back to GET /receipt/{run_id}
@@ -1197,6 +1283,20 @@ def _cmd_receipt(args: argparse.Namespace) -> int:
                     r_code, r_data = _http_json("GET", rec_url, token=tok)
             out = r_data if isinstance(r_data, dict) else {"ok": False, "data": r_data}
             ok = r_code == 200 and out.get("ok") is not False
+            if ok:
+                rid_ok, returned_rid = _check_receipt_run_id_consistency(run_id, out)
+                if not rid_ok:
+                    return _emit(
+                        {
+                            "ok": False,
+                            "code": "receipt_run_id_mismatch",
+                            "expected_run_id": run_id,
+                            "returned_run_id": returned_rid,
+                            "error": f"Receipt run_id mismatch: expected {run_id}, got {returned_rid}",
+                        },
+                        secrets_to_scrub=scrub,
+                        exit_code=1,
+                    )
             return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if ok else 1))
 
     if not card_id:
@@ -1220,6 +1320,11 @@ def _cmd_receipt(args: argparse.Namespace) -> int:
     if run_id:
         rcpt_body["ref_run_id"] = run_id
     r_code, r_data = _http_json("POST", f"{south}/receipt", token=tok, body=rcpt_body)
+    if r_code == 401:
+        fb_tok = _keyring_disk_fallback_token(args, tok)
+        if fb_tok:
+            tok = fb_tok
+            r_code, r_data = _http_json("POST", f"{south}/receipt", token=tok, body=rcpt_body)
     ok = r_code == 200 and isinstance(r_data, dict) and bool(r_data.get("ok"))
     return _emit(r_data if isinstance(r_data, dict) else {"ok": False}, secrets_to_scrub=scrub, exit_code=(0 if ok else 1))
 
@@ -2438,7 +2543,16 @@ def _cmd_route(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         return _emit({"ok": False, "error": str(exc)}, secrets_to_scrub=scrub, exit_code=2)
 
-    idem_key = (args.idem_key or "").strip() or f"rt_{int(time.time())}_{secrets.token_hex(4)}"
+    if args.idem_key:
+        idem_key = args.idem_key.strip()
+        if not _is_valid_idem_key(idem_key):
+            return _emit(
+                {"ok": False, "code": "invalid_idem_key", "error": "--idem-key must be 1..128 non-whitespace chars without control characters"},
+                secrets_to_scrub=scrub,
+                exit_code=2,
+            )
+    else:
+        idem_key = f"rt_{int(time.time())}_{secrets.token_hex(4)}"
     body: dict[str, Any] = {
         "capability": args.capability,
         "inputs": inputs,
@@ -2446,6 +2560,7 @@ def _cmd_route(args: argparse.Namespace) -> int:
     }
     if args.max_price_micros is not None:
         body["max_price_micros"] = int(args.max_price_micros)
+        body["max_cost_micros"] = int(args.max_price_micros)
     if args.strict_filters:
         body["strict_filters"] = True
     if args.no_cache:
@@ -2471,9 +2586,14 @@ def _cmd_route(args: argparse.Namespace) -> int:
 
     wait_sec = max(30.0, float(args.timeout_sec or 60.0) + 15.0)
     r_code, r_data = _http_json("POST", f"{north}/route", token=tok, body=body, extra_headers=extra_hdrs, timeout=wait_sec)
+    if r_code == 401 and _can_retry_unauth_invocation(r_data):
+        fb_tok = _keyring_disk_fallback_token(args, tok)
+        if fb_tok:
+            tok = fb_tok
+            r_code, r_data = _http_json("POST", f"{north}/route", token=tok, body=body, extra_headers=extra_hdrs, timeout=wait_sec)
     out = r_data if isinstance(r_data, dict) else {"ok": False, "data": r_data}
     out.setdefault("idem_key", idem_key)
-    ok = r_code == 200 and bool(out.get("ok"))
+    ok = r_code == 200 and bool(out.get("ok")) and _extract_payload_outcome(out) != "unknown"
     return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if ok else 1))
 
 
@@ -2499,21 +2619,27 @@ def _cmd_mark(args: argparse.Namespace) -> int:
         body["evidence"] = {"evidence_run_id": args.evidence_run_id.strip()}
 
     m_code, m_data = _http_json("POST", f"{north}/mark", token=tok, body=body, timeout=20.0)
+    if m_code == 401:
+        fb_tok = _keyring_disk_fallback_token(args, tok)
+        if fb_tok:
+            tok = fb_tok
+            m_code, m_data = _http_json("POST", f"{north}/mark", token=tok, body=body, timeout=20.0)
     if m_code == 404:
-        m_code, is_err, m_data = _call_mcp_tool(
-            north,
-            "bazaar_receipt",
-            {
-                "run_id": run_id,
-                "mark_verdict": args.verdict,
-                "mark_basis": args.basis,
-                "mark_field": args.field,
-                **({"card_id": args.card_id.strip()} if args.card_id else {}),
-                **({"memo": args.note.strip()} if args.note else {}),
-                **({"mark_evidence": {"evidence_run_id": args.evidence_run_id.strip()}} if args.evidence_run_id else {}),
-            },
-            token=tok,
-        )
+        mark_tool_args: dict[str, Any] = {
+            "run_id": run_id,
+            "mark_verdict": args.verdict,
+            "mark_basis": args.basis,
+            "mark_field": args.field,
+            **({"card_id": args.card_id.strip()} if args.card_id else {}),
+            **({"memo": args.note.strip()} if args.note else {}),
+            **({"mark_evidence": {"evidence_run_id": args.evidence_run_id.strip()}} if args.evidence_run_id else {}),
+        }
+        m_code, is_err, m_data = _call_mcp_tool(north, "bazaar_receipt", mark_tool_args, token=tok)
+        if is_err and isinstance(m_data, dict) and (m_code == 401 or m_data.get("code") == "unauthorized"):
+            fb_tok = _keyring_disk_fallback_token(args, tok)
+            if fb_tok:
+                tok = fb_tok
+                m_code, is_err, m_data = _call_mcp_tool(north, "bazaar_receipt", mark_tool_args, token=tok)
         out = m_data if isinstance(m_data, dict) else {"ok": not is_err, "data": m_data}
         return _emit(out, secrets_to_scrub=scrub, exit_code=(1 if is_err else 0))
 

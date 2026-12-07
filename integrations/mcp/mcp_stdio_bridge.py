@@ -441,6 +441,13 @@ def _should_retry_with_fallback_token(replies: list[Any]) -> bool:
         "payment_required",
         "stale_price",
         "price_changed",
+        "insufficient_balance",
+        "budget_exceeded",
+        "daily_limit_exceeded",
+        "per_call_limit_exceeded",
+        "unknown_outcome",
+        "reconcile_required",
+        "execution_timeout",
         "bad_request",
         "conflict",
         "self_deadlock_hand_id",
@@ -448,8 +455,19 @@ def _should_retry_with_fallback_token(replies: list[Any]) -> bool:
     ):
         return False
 
-    # Never bypass wallet balance or per-call/daily spending guardrails by failing over to another key.
-    if "balance_micros" in err_txt or "limit_micros" in err_txt:
+    # Never bypass wallet balance, stale-price, unknown-outcome, or spend guardrails by failing over to another key.
+    if any(
+        needle in err_txt
+        for needle in (
+            "balance_micros",
+            "limit_micros",
+            "insufficient balance",
+            "max_price_micros",
+            "max_cost_micros",
+            "stale price",
+            "outcome=unknown",
+        )
+    ):
         return False
 
     if http_status in (401, 403, 404):
@@ -713,7 +731,8 @@ class BridgeState:
             if has_more and _should_retry_with_fallback_token(replies):
                 continue
 
-            if idx > 0 and tok and not needs_seller and not _should_retry_with_fallback_token(replies):
+            is_rpc_error = bool(replies and isinstance(replies[0], dict) and "error" in replies[0])
+            if idx > 0 and tok and not needs_seller and not is_rpc_error and not _should_retry_with_fallback_token(replies):
                 # Promote working keyring fallback token so subsequent calls succeed on first attempt.
                 self._preferred_token = tok
                 return replies
