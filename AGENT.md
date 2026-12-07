@@ -42,8 +42,8 @@ Causal Bazaar enforces strict working-tree isolation between custom Edge Hands, 
    - Author any substrate or connector modification in an isolated temporary `git worktree` (`git worktree add /tmp/pr-<slug> -b fix/<slug> origin/main`), verify via `./.githooks/pre-commit` + unit tests, and open a GitHub PR:
    - **CLI / Edge Bridge / Agent Skills / MCP Connectors** (external contributors & personal agents): open a PR against [`https://github.com/pjrpjr/causal-bazaar`](https://github.com/pjrpjr/causal-bazaar).
    - **Gateway / Console UI / Account / Stalls Improvements** (for platform maintainers): open a PR against [`https://github.com/pjrpjr/reality-os-network`](https://github.com/pjrpjr/reality-os-network). **NEVER** touch any of the 6 files locked by `.githooks/pre-commit` (`causal-store-v2/store_v2/{schema.sql,vault.py,kernel.py,server.py}`, `causal-store-v2/scripts/run_bazaar_agent.sh`, `.githooks/pre-commit`).
-3. **Stationary Custodian Automated Audit & Hot-Reload**:
-   - The Stationary Custodian continuously audits incoming outer-ring PRs across both repositories, runs full unit & hygiene test suites, merges passing PRs, and hot-reloads outer-ring services automatically.
+3. **Automated Custodian Audit & Hot-Reload**:
+   - The repository maintainer pipeline continuously audits incoming outer-ring PRs across both repositories, runs full unit & hygiene test suites, merges passing PRs, and deploys approved outer-ring services automatically.
 
 ### Engineering Invariants for Every PR
 
