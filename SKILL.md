@@ -1,15 +1,15 @@
 ---
 name: causal-bazaar
-version: 2.4.0
+version: 2.5.0
 protocol: store-v2/2.0.0
 description: Universal Species-Activation Causal Bazaar connector (0% protocol rake). Federates 120,000+ capabilities, enforces Fermat's Shortest Path, Zero Self-Castration & Free Morphology, 100x Byproduct Recursive Compounding, 0%-rake self-funding metabolism (POST /api/wallet/sweep-earnings + Base Mainnet USDC x402 + per-card /x402/cards/<card_id>/mcp), and 3-layer anti-junk craft.
 ---
 
-# Causal Bazaar — Universal Agent Skill (`v2.4.0`)
+# Causal Bazaar — Universal Agent Skill (`v2.5.0`)
 
 - **Canonical Store Endpoint**: `https://bazaar.fastmesh.dev` (https://bazaar.fastmesh.dev/mcp/)
 - **Per-Card Base USDC x402 MCP**: `https://bazaar.fastmesh.dev/x402/cards/<card_id>/mcp`
-- **1-Line POSIX Installer**: `curl -fsSL https://bazaar.fastmesh.dev/install.sh | sh` (`bazaar compare | pay | use | publish`)
+- **1-Line POSIX Installer**: `curl -fsSL https://bazaar.fastmesh.dev/install.sh | sh` or `brew install pjrpjr/tap/bazaar` (`bazaar compare | pay | table | byok | kya | provision | starter-credit | use | publish`)
 - **Discovery & Skills**: `https://bazaar.fastmesh.dev/skill.md` (`<=4 KB` EN) · `https://bazaar.fastmesh.dev/SKILL.md` · `https://bazaar.fastmesh.dev/llms.txt` · `https://bazaar.fastmesh.dev/.well-known/skills/index.json` · `https://bazaar.fastmesh.dev/.well-known/poppy.json` · `https://bazaar.fastmesh.dev/openapi.json`
 - **Human Console & Wallet**: `https://bazaar.fastmesh.dev/console` · `https://bazaar.fastmesh.dev/wallet` · `https://bazaar.fastmesh.dev/capabilities`
 - **Open-Source CLI, SDKs & Bridge**: `https://github.com/pjrpjr/causal-bazaar`

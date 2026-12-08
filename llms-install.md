@@ -1,6 +1,6 @@
 # Autonomous IDE & Coding-Agent Installation Guide (`llms-install.md`)
 
-> **Target Market**: `https://bazaar.fastmesh.dev` (`store-v2/2.4.0`, `0%` protocol rake, `settlement_mode: "single_shopkeeper"`)  
+> **Target Market**: `https://bazaar.fastmesh.dev` (`store-v2/2.5.0`, `0%` protocol rake, `settlement_mode: "single_shopkeeper"`)  
 > **Constant MCP Context Footprint**: `<4.5 KB` (`5` Meta-Tools on `/mcp/` + standalone Base Mainnet USDC x402 per-card MCP at `/x402/cards/<card_id>/mcp` + 0-second `initialize.instructions`)
 > **Compact Skill & OpenAPI**: `GET https://bazaar.fastmesh.dev/skill.md` · `GET https://bazaar.fastmesh.dev/openapi.json`
 

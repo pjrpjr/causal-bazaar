@@ -51,7 +51,7 @@ def _fetch_json(url: str, *, timeout: float = 15.0) -> tuple[int, dict[str, Any]
         url,
         headers={
             "Accept": "application/json",
-            "User-Agent": "causal-bazaar-x402-quickstart/2.4.0",
+            "User-Agent": "causal-bazaar-x402-quickstart/2.5.0",
         },
         method="GET",
     )

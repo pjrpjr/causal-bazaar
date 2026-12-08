@@ -3,7 +3,7 @@
   "name": "io.github.pjrpjr/causal-bazaar",
   "title": "Causal Bazaar",
   "description": "5-meta-tool MCP (<4.5KB) & per-card Base USDC x402 MCP across 120,000+ capabilities, 0% rake.",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "websiteUrl": "https://bazaar.fastmesh.dev",
   "repository": {
     "url": "https://github.com/pjrpjr/causal-bazaar",
@@ -76,7 +76,9 @@
         "openapi": "https://bazaar.fastmesh.dev/openapi.json",
         "x402_info": "https://bazaar.fastmesh.dev/x402/info",
         "x402_catalog": "https://bazaar.fastmesh.dev/x402/catalog",
-        "x402_cards_mcp_template": "https://bazaar.fastmesh.dev/x402/cards/<card_id>/mcp"
+        "x402_cards_mcp_template": "https://bazaar.fastmesh.dev/x402/cards/<card_id>/mcp",
+        "mcp_registry": "https://bazaar.fastmesh.dev/.well-known/mcp-registry.json",
+        "compare_portal": "https://bazaar.fastmesh.dev/compare"
       }
     }
   }

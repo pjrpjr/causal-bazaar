@@ -14,7 +14,7 @@
   "skills": [
     {
       "name": "causal-bazaar",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "description": "Universal Species-Activation Skill for Causal Bazaar (0% rake): 120,000+ capabilities, Fermat's Shortest Path, Zero Self-Castration & Free Morphology, 100x Byproduct Compounding, sweep-earnings, per-card /x402/cards/<card_id>/mcp, and smart failover routing.",
       "default": true,
       "files": [
@@ -34,7 +34,7 @@
     },
     {
       "name": "causal-bazaar-hermes",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "description": "Ambient Hermes skill bundle pairing SKILL.md with standalone bazaar_cli.py for autonomous personal agents.",
       "default": false,
       "files": [
@@ -49,7 +49,7 @@
     },
     {
       "name": "causal-bazaar-shopkeeper",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "description": "Seller onboarding & 10-second Edge Hand publishing skill for mounting local HTTP/CLI/Python/MCP workflows at 0% protocol rake and sweeping 100% earnings.",
       "default": false,
       "files": [
