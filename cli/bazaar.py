@@ -50,7 +50,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-CLI_VERSION = "2.4.0"
+CLI_VERSION = "2.5.0"
 DEFAULT_STORE_URL = "https://bazaar.fastmesh.dev"
 DEFAULT_KEYRING_DIR = str(Path.home() / ".causal-store-v2")
 DEFAULT_BEARER_ENV_VAR = "BAZAAR_API_KEY"
@@ -2777,6 +2777,68 @@ def build_parser() -> argparse.ArgumentParser:
         help="Control Plane resource to inspect (default: health)",
     )
 
+    p_table = sub.add_parser(
+        "table",
+        parents=[common],
+        help="Run batch table waterfall enrichment (POST /table/<card_id>) with dry-run quotes & CSV/JSON export",
+    )
+    p_table.add_argument("card_id", help="Target card_id (e.g. find_people_anything_v2)")
+    p_table.add_argument("--rows-json", default="", help="JSON array of row input objects")
+    p_table.add_argument("--rows-file", default="", help="Path to JSON file containing an array of row objects")
+    p_table.add_argument("--dry-run", action="store_true", help="Quote batch cost at $0 without executing")
+    p_table.add_argument("--format", dest="out_format", choices=["json", "csv"], default="json", help="Output format")
+    p_table.add_argument("--max-age-s", type=int, default=604800, help="ArchiveCache max age in seconds (-1 for cache-only lockdown)")
+    p_table.add_argument("--max-budget-micros", type=int, default=500_000, help="Hard batch budget ceiling in micro-USD")
+    p_table.add_argument("--max-workers", type=int, default=8, help="Max concurrent workers (1..16)")
+
+    p_byok = sub.add_parser(
+        "byok",
+        parents=[common],
+        help="Manage write-only encrypted zero-markup BYOK credentials (list / connect / delete)",
+    )
+    p_byok.add_argument("action", choices=["list", "connect", "delete"], help="BYOK vault operation")
+    p_byok.add_argument("--provider", default="", help="Provider slug (e.g. firecrawl, exa, apollo)")
+    p_byok.add_argument("--secret-env", default="", help="Environment variable holding secret value (never passed in argv)")
+    p_byok.add_argument("--allowed-hosts", default="", help="Comma-separated egress allowlist hostnames")
+    p_byok.add_argument("--auth-header", default="Authorization", help="Upstream auth header name")
+    p_byok.add_argument("--auth-prefix", default="Bearer ", help="Upstream auth header prefix")
+
+    p_kya = sub.add_parser(
+        "kya",
+        parents=[common],
+        help="Manage KYA delegated sub-wallets (list / issue / authorize / revoke; <= $20/call, <= $200/day)",
+    )
+    p_kya.add_argument("action", choices=["list", "issue", "authorize", "revoke"], help="KYA operation")
+    p_kya.add_argument("--agent-name", default="agent-worker", help="Agent identity name for issue")
+    p_kya.add_argument("--per-call-cap-micros", type=int, default=5_000_000, help="Per-call cap in micro-USD (max 20000000)")
+    p_kya.add_argument("--daily-cap-micros", type=int, default=50_000_000, help="Daily cap in micro-USD (max 200000000)")
+    p_kya.add_argument("--allowed-merchants", default="", help="Comma-separated allowed merchant hosts")
+    p_kya.add_argument("--card-id", default="", help="KYA card_id for authorize/revoke")
+    p_kya.add_argument("--amount-micros", type=int, default=0, help="Authorization spend amount in micro-USD")
+    p_kya.add_argument("--merchant", default="", help="Merchant host for authorize")
+    p_kya.add_argument("--idem-key", default="", help="Idempotency key for authorize")
+
+    p_prov = sub.add_parser(
+        "provision",
+        parents=[common],
+        help="1-Key Agent Provisioning (POST /v3/provision): buyer key + KYA sub-wallet + durable workspace + MCP config",
+    )
+    p_prov.add_argument("--agent-name", default="agent-worker", help="Agent name to provision")
+    p_prov.add_argument(
+        "--client",
+        default="cursor",
+        choices=["cursor", "vscode", "windsurf", "antigravity", "codex", "anthropic_mcp_desktop", "mcp_stdio", "http_curl"],
+        help="Target MCP client onboarding snippet",
+    )
+    p_prov.add_argument("--per-call-cap-micros", type=int, default=5_000_000, help="KYA per-call cap in micro-USD")
+    p_prov.add_argument("--daily-cap-micros", type=int, default=50_000_000, help="KYA daily cap in micro-USD")
+
+    sub.add_parser(
+        "starter-credit",
+        parents=[common],
+        help="Claim one-time $1.00 Sybil-guarded starter credit (POST /api/wallet/starter-credit)",
+    )
+
     return root
 
 
@@ -3222,6 +3284,153 @@ def _cmd_mark(args: argparse.Namespace) -> int:
     return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if ok else 1))
 
 
+def _cmd_table(args: argparse.Namespace) -> int:
+    north, _ = _store_urls(args)
+    tok, scrub = _resolve_token(args)
+    if not tok:
+        return _emit({"ok": False, "error": "No API key found in keyring; run `bazaar login` first"}, secrets_to_scrub=scrub, exit_code=1)
+    try:
+        if args.rows_file:
+            rows = json.loads(Path(args.rows_file).expanduser().read_text(encoding="utf-8"))
+        elif args.rows_json:
+            rows = json.loads(args.rows_json)
+        else:
+            raise ValueError("either --rows-json or --rows-file is required")
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("rows must be a non-empty JSON array")
+    except (OSError, ValueError) as exc:
+        return _emit({"ok": False, "error": str(exc)}, secrets_to_scrub=scrub, exit_code=2)
+    payload: dict[str, Any] = {
+        "rows": rows,
+        "dry_run": bool(args.dry_run),
+        "format": args.out_format,
+        "max_age_s": int(args.max_age_s),
+        "max_batch_budget_micros": int(args.max_budget_micros),
+        "max_workers": int(args.max_workers),
+    }
+    url = f"{north}/table/{urllib.parse.quote(args.card_id.strip(), safe=':@._-')}"
+    if args.out_format == "csv" and not args.dry_run:
+        req = Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json", "Accept": "text/csv"},
+            method="POST",
+        )
+        try:
+            with _open_url_with_proxy_fallback(req, timeout=120.0) as resp:
+                sys.stdout.write(resp.read().decode("utf-8", errors="replace"))
+                return 0
+        except HTTPError as err:
+            raw = err.read().decode("utf-8", errors="replace") if err.fp else str(err)
+            err.close()
+            return _emit({"ok": False, "http_status": int(err.code), "error": raw}, secrets_to_scrub=scrub, exit_code=1)
+    code, data = _http_json("POST", url, token=tok, body=payload, timeout=120.0)
+    out = data if isinstance(data, dict) else {"ok": False, "data": data}
+    return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if code == 200 and out.get("ok") else 1))
+
+
+def _cmd_byok(args: argparse.Namespace) -> int:
+    north, _ = _store_urls(args)
+    tok, scrub = _resolve_token(args)
+    if not tok:
+        return _emit({"ok": False, "error": "No API key found in keyring; run `bazaar login` first"}, secrets_to_scrub=scrub, exit_code=1)
+    act = args.action
+    if act == "list":
+        code, data = _http_json("GET", f"{north}/api/account/byok/keys", token=tok, timeout=20.0)
+        out = data if isinstance(data, dict) else {"ok": False, "data": data}
+        return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if code == 200 and out.get("ok") else 1))
+    prov = str(args.provider or "").strip()
+    if not prov:
+        return _emit({"ok": False, "error": "--provider is required"}, secrets_to_scrub=scrub, exit_code=2)
+    if act == "delete":
+        code, data = _http_json("DELETE", f"{north}/api/account/byok/keys/{urllib.parse.quote(prov, safe='')}", token=tok, timeout=20.0)
+        out = data if isinstance(data, dict) else {"ok": False, "data": data}
+        return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if code == 200 and out.get("ok") else 1))
+    env_name = str(args.secret_env or "").strip()
+    if not env_name:
+        return _emit({"ok": False, "error": "--secret-env is required for connect (never pass secrets in CLI args)"}, secrets_to_scrub=scrub, exit_code=2)
+    sec_val = os.environ.get(env_name, "").strip()
+    if not sec_val:
+        return _emit({"ok": False, "error": f"environment variable {env_name!r} is empty or unset"}, secrets_to_scrub=scrub, exit_code=2)
+    scrub_all = list(scrub) + [sec_val]
+    hosts = [h.strip() for h in str(args.allowed_hosts or "").split(",") if h.strip()]
+    body = {
+        "provider_id": prov,
+        "secret": sec_val,
+        "allowed_hosts": hosts,
+        "auth_header": args.auth_header,
+        "auth_prefix": args.auth_prefix,
+    }
+    code, data = _http_json("POST", f"{north}/api/outer/byok/connect", token=tok, body=body, timeout=20.0)
+    out = data if isinstance(data, dict) else {"ok": False, "data": data}
+    return _emit(out, secrets_to_scrub=scrub_all, exit_code=(0 if code in (200, 201) and out.get("ok") else 1))
+
+
+def _cmd_kya(args: argparse.Namespace) -> int:
+    north, _ = _store_urls(args)
+    tok, scrub = _resolve_token(args)
+    if not tok:
+        return _emit({"ok": False, "error": "No API key found in keyring; run `bazaar login` first"}, secrets_to_scrub=scrub, exit_code=1)
+    act = args.action
+    if act == "list":
+        code, data = _http_json("GET", f"{north}/v3/kya/cards", token=tok, timeout=20.0)
+        out = data if isinstance(data, dict) else {"ok": False, "data": data}
+        return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if code == 200 and out.get("ok") else 1))
+    if act == "issue":
+        merchants = [m.strip() for m in str(args.allowed_merchants or "").split(",") if m.strip()]
+        body = {
+            "agent_name": args.agent_name,
+            "per_call_cap_micros": int(args.per_call_cap_micros),
+            "daily_cap_micros": int(args.daily_cap_micros),
+            "allowed_merchants": merchants,
+        }
+        code, data = _http_json("POST", f"{north}/v3/kya/cards", token=tok, body=body, timeout=20.0)
+        out = data if isinstance(data, dict) else {"ok": False, "data": data}
+        return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if code in (200, 201) and out.get("ok") else 1))
+    cid = str(args.card_id or "").strip()
+    if not cid:
+        return _emit({"ok": False, "error": "--card-id is required"}, secrets_to_scrub=scrub, exit_code=2)
+    if act == "revoke":
+        code, data = _http_json("DELETE", f"{north}/v3/kya/cards/{urllib.parse.quote(cid, safe='')}", token=tok, timeout=20.0)
+        out = data if isinstance(data, dict) else {"ok": False, "data": data}
+        return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if code == 200 and out.get("ok") else 1))
+    body = {
+        "card_id": cid,
+        "amount_micros": int(args.amount_micros),
+        "merchant": str(args.merchant or "").strip(),
+        "idempotency_key": str(args.idem_key or "").strip(),
+    }
+    code, data = _http_json("POST", f"{north}/v3/kya/authorize", token=tok, body=body, timeout=20.0)
+    out = data if isinstance(data, dict) else {"ok": False, "data": data}
+    return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if code == 200 and out.get("ok") else 1))
+
+
+def _cmd_provision(args: argparse.Namespace) -> int:
+    north, _ = _store_urls(args)
+    tok, scrub = _resolve_token(args)
+    if not tok:
+        return _emit({"ok": False, "error": "No API key found in keyring; run `bazaar login` first"}, secrets_to_scrub=scrub, exit_code=1)
+    body = {
+        "agent_name": args.agent_name,
+        "client": args.client,
+        "per_call_cap_micros": int(args.per_call_cap_micros),
+        "daily_cap_micros": int(args.daily_cap_micros),
+    }
+    code, data = _http_json("POST", f"{north}/v3/provision", token=tok, body=body, timeout=25.0)
+    out = data if isinstance(data, dict) else {"ok": False, "data": data}
+    return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if code in (200, 201) and out.get("ok") else 1))
+
+
+def _cmd_starter_credit(args: argparse.Namespace) -> int:
+    north, _ = _store_urls(args)
+    tok, scrub = _resolve_token(args)
+    if not tok:
+        return _emit({"ok": False, "error": "No API key found in keyring; run `bazaar login` first"}, secrets_to_scrub=scrub, exit_code=1)
+    code, data = _http_json("POST", f"{north}/api/wallet/starter-credit", token=tok, body={}, timeout=20.0)
+    out = data if isinstance(data, dict) else {"ok": False, "data": data}
+    return _emit(out, secrets_to_scrub=scrub, exit_code=(0 if code == 200 and out.get("ok") else 1))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -3269,6 +3478,16 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_resolve_approval(args, decision="deny")
         if cmd == "control":
             return _cmd_control(args)
+        if cmd == "table":
+            return _cmd_table(args)
+        if cmd == "byok":
+            return _cmd_byok(args)
+        if cmd == "kya":
+            return _cmd_kya(args)
+        if cmd == "provision":
+            return _cmd_provision(args)
+        if cmd == "starter-credit":
+            return _cmd_starter_credit(args)
         raise RuntimeError(f"Unhandled subcommand: {cmd}")
     except Exception as exc:
         return _emit({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, secrets_to_scrub=[], exit_code=2)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CI zero-leak and zero-drift guard for Causal Bazaar v2.4.0 public skills & installer."""
+"""CI zero-leak and zero-drift guard for Causal Bazaar v2.5.0 public skills & installer."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ class TestSkillMdV240Hygiene(unittest.TestCase):
 
         for kw in (
             "https://bazaar.fastmesh.dev",
-            "version: 2.4.0",
+            "version: 2.5.0",
             "Zero Self-Castration",
             "Free Morphology",
             "Fermat's Shortest Path",
@@ -81,12 +81,12 @@ class TestSkillMdV240Hygiene(unittest.TestCase):
         self.assertEqual(idx["x402_cards_mcp_template"], "https://bazaar.fastmesh.dev/x402/cards/<card_id>/mcp")
         self.assertEqual(idx["compact_skill_md"], "https://bazaar.fastmesh.dev/skill.md")
         for entry in idx["skills"]:
-            self.assertEqual(entry["version"], "2.4.0")
+            self.assertEqual(entry["version"], "2.5.0")
 
-        self.assertIn("causal-bazaar-installer/2.4.0", install_sh)
+        self.assertIn("causal-bazaar-installer/2.5.0", install_sh)
 
         server_json = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
-        self.assertEqual(server_json["version"], "2.4.0")
+        self.assertEqual(server_json["version"], "2.5.0")
         self.assertEqual(server_json["websiteUrl"], "https://bazaar.fastmesh.dev")
         readme_md = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("2.3.0", readme_md)
@@ -153,7 +153,7 @@ class TestSkillMdV240Hygiene(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(ver.returncode, 0, ver.stderr)
-            self.assertIn("2.4.0", ver.stdout)
+            self.assertIn("2.5.0", ver.stdout)
 
 
 if __name__ == "__main__":

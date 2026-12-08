@@ -1,6 +1,6 @@
 ---
 name: causal-bazaar
-version: 2.4.0
+version: 2.5.0
 protocol: store-v2/2.0.0
 description: Ambient Zero-Jargon Causal Bazaar skill for Hermes (0% rake). Bind wallet in 1 click via /claim/XXXX, silently search via bazaar_find / route:, use per-card /x402/cards/<id>/mcp, and crystallize breakthroughs at 0% rake for sweep-earnings & 100x compounding.
 tags:
